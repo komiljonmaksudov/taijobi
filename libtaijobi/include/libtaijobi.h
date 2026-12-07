@@ -90,10 +90,19 @@ int32_t hanzi_detect_language(const void *text, size_t len);
 const void *hanzi_split_sentence(const void *text, size_t len);
 const void *hanzi_split_compound(const void *word, size_t len);
 
+/* One search over all loaded dictionaries, grouped by dictionary:
+   {"zh":[…],"de":[…],"en":[…],"umlaut":"Häuser"?} */
+const void *hanzi_search(const void *query, size_t len);
+
+/* Merge the word list files. Input: repeated [u32 LE name_len][name]
+   [u32 LE data_len][data]. Output: {"max_t","skipped","words":[…]} */
+const void *hanzi_words_merge(const void *buf, size_t len);
+
 /* Native only (Android): mmap a dictionary file by path; kind from its magic.
    Returns 1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict, or <0 on error
    (-1 open, -2 empty, -3 mmap, -4 unknown magic, -5 path too long). */
 int32_t hanzi_open_dict(const void *path, size_t len);
+void    hanzi_close_dict(int32_t kind);
 
 /* Sync — E2E-encrypted change log over HTTP (wimg-sync protocol) */
 const void *hanzi_get_changes(int64_t since_ts);

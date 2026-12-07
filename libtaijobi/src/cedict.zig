@@ -12,6 +12,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("types.zig");
 const JsonWriter = types.JsonWriter;
+const pinyin = @import("pinyin.zig");
 
 // Embed only when running zig tests. Production iOS + WASM both load at
 // runtime via the load() export — keeps the iOS static lib ~18 MB leaner
@@ -142,6 +143,92 @@ pub fn search(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
     return w.written();
 }
 
+/// Pinyin search, with or without tones or spaces: "hua she", "huà shé tiān zú",
+/// "hua4she2". Exact matches first, then prefix matches, shortest first.
+/// A linear scan (~124k entries): a few ms on a phone.
+pub fn searchPinyin(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
+    const count = getCount();
+    if (count == 0) return null;
+    var qbuf: [128]u8 = undefined;
+    const q = pinyin.normalize(query, &qbuf);
+    if (q.len == 0) return null;
+
+    const cap = 256;
+    var exact: [cap]u32 = undefined;
+    var n_exact: usize = 0;
+    var prefix: [cap]u32 = undefined;
+    var n_prefix: usize = 0;
+    var i: u32 = 0;
+    while (i < count) : (i += 1) {
+        const e = readEntry(count, i) orelse break;
+        var pbuf: [256]u8 = undefined;
+        const p = pinyin.normalize(e.pinyin, &pbuf);
+        if (std.mem.eql(u8, p, q)) {
+            if (n_exact < cap) {
+                exact[n_exact] = i;
+                n_exact += 1;
+            }
+        } else if (std.mem.startsWith(u8, p, q) and n_prefix < cap) {
+            prefix[n_prefix] = i;
+            n_prefix += 1;
+        }
+    }
+    const byLen = struct {
+        fn f(c: u32, a: u32, b: u32) bool {
+            const ea = readEntry(c, a).?;
+            const eb = readEntry(c, b).?;
+            return ea.pinyin.len < eb.pinyin.len;
+        }
+    }.f;
+    std.mem.sort(u32, prefix[0..n_prefix], count, byLen);
+    return writeIndices(count, &.{ exact[0..n_exact], prefix[0..n_prefix] }, max_results, buf);
+}
+
+/// English search: entries with a sense that is the query ("to overdo it"
+/// for "overdo it" too, ignoring a leading "to "). Shortest headword first.
+pub fn searchEnglish(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
+    const count = getCount();
+    if (count == 0 or query.len < 2) return null;
+    const cap = 256;
+    var hits: [cap]u32 = undefined;
+    var n: usize = 0;
+    var i: u32 = 0;
+    while (i < count and n < cap) : (i += 1) {
+        const e = readEntry(count, i) orelse break;
+        var senses = std.mem.splitSequence(u8, e.english, "; ");
+        while (senses.next()) |raw| {
+            const sense = if (std.mem.startsWith(u8, raw, "to ")) raw[3..] else raw;
+            if (std.ascii.eqlIgnoreCase(sense, query) or std.ascii.eqlIgnoreCase(raw, query)) {
+                hits[n] = i;
+                n += 1;
+                break;
+            }
+        }
+    }
+    const bySimplified = struct {
+        fn f(c: u32, a: u32, b: u32) bool {
+            return readEntry(c, a).?.simplified.len < readEntry(c, b).?.simplified.len;
+        }
+    }.f;
+    std.mem.sort(u32, hits[0..n], count, bySimplified);
+    return writeIndices(count, &.{hits[0..n]}, max_results, buf);
+}
+
+fn writeIndices(count: u32, lists: []const []const u32, max_results: u32, buf: []u8) []const u8 {
+    var w = JsonWriter.init(buf);
+    w.writeByte('[');
+    var found: u32 = 0;
+    for (lists) |list| for (list) |idx| {
+        if (found == max_results) break;
+        const e = readEntry(count, idx) orelse continue;
+        if (found > 0) w.writeByte(',');
+        writeEntryJson(&w, e);
+        found += 1;
+    };
+    w.writeByte(']');
+    return w.written();
+}
+
 fn writeEntryJson(w: *JsonWriter, entry: CedictEntry) void {
     w.writeByte('{');
     w.writeKey("simplified");
@@ -176,6 +263,20 @@ test "lookup known word" {
 test "lookup unknown returns null" {
     const result = lookup("zzzznotaword");
     try std.testing.expect(result == null);
+}
+
+test "pinyin search with and without tones" {
+    var buf: [8192]u8 = undefined;
+    for ([_][]const u8{ "hua she tian zu", "huà shé tiān zú", "hua4she2tian1zu2" }) |q| {
+        const json = searchPinyin(q, 5, &buf).?;
+        try std.testing.expect(std.mem.indexOf(u8, json, "\"simplified\":\"画蛇添足\"") != null);
+    }
+}
+
+test "english search finds a sense" {
+    var buf: [8192]u8 = undefined;
+    const json = searchEnglish("overdo it", 10, &buf).?;
+    try std.testing.expect(std.mem.indexOf(u8, json, "画蛇添足") != null);
 }
 
 test "search prefix" {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edge-to-edge; Compose draws everything. forceDarkAllowed=false: HyperOS
+         "force dark" would recolour our own dark theme (same as wimg). -->
+    <style name="Theme.Taijobi" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <!-- The lookup sheet over another app: see-through, no window animation of its own. -->
+    <style name="Theme.Taijobi.Sheet" parent="Theme.Taijobi">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

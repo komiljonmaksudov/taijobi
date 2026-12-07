@@ -84,11 +84,25 @@ on first start), append-only, one change per line:
 
 ## Dictionary scan
 
-Zig, tested on a fixture folder. Groups StarDict sets by `.ifo` basename and
-taijobi `.bin` files by magic. States: `ok`, `new`, `unreadable`, `missing`.
+Kotlin (`Dictionaries.kt` `DictScan`, `StarDict.kt`), not Zig: it is file
+listing and a few header bytes, and the Mac MCP reads only taijobi `.bin`
+files. Tested on a fixture folder (`DictionaryTest`, including dictzip).
+Groups StarDict sets by `.ifo` basename and taijobi `.bin` files by magic; a
+second file of one kind is flagged, not loaded. States: `ok`, `new`,
+`unreadable`, `missing`. MDX is listed as "can't be read yet".
 On/off and "seen" are per-device app preferences, not in the synced folder.
 
+The wiktdict `.bin` files key headwords in lowercase, so the app capitalises
+German nouns and names from the dictionary's own POS.
+
 ## Ask
+
+Two build flavors: `full` links LiteRT-LM (Apache-2.0, but prebuilt `.so` from
+Google Maven) for the phone model; `fdroid` builds without it and Ask uses the
+Mac only. The user picks the `.litertlm` file in Settings; it is copied to app
+storage. The prompt (`Prompt` in `Ask.kt`, tested in `AskTest`) carries the
+dictionary entry and the sentence and tells the model not to give pronunciation,
+meanings, splits or examples of its own.
 
 - Mac: phone → Ollama on the LAN (`http://<mac>:11434`, `OLLAMA_HOST=0.0.0.0`).
   Mac address entered once in Settings. Ollama has no auth (anyone on the

@@ -1,0 +1,185 @@
+package com.taijobi.app
+
+import android.content.Context
+import android.os.Environment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONObject
+import java.io.File
+
+/** The Eigenheim folder: dictionaries in, the word list in and out. */
+object Folder {
+    var root: File = File(Environment.getExternalStorageDirectory(), "Eigenheim")
+    val dictionaries get() = File(root, "Dictionaries")
+    val words get() = File(root, "Taijobi/words")
+}
+
+enum class DictKind(val native: Int, val title: String, val about: String) {
+    CEDICT(1, "CC-CEDICT", "中文–English"),
+    DECOMP(2, "Make Me a Hanzi", "Characters"),
+    STROKES(3, "Make Me a Hanzi strokes", "Stroke order"),
+    ENDICT(4, "Wiktionary English", "kaikki.org"),
+    DEDICT(5, "Wiktionary Deutsch", "kaikki.org"),
+    STARDICT(0, "StarDict", "StarDict"),
+    MDX(0, "MDX", "MDX"),
+    UNKNOWN(0, "", ""),
+}
+
+enum class DictState { OK, NEW, UNREADABLE, MISSING }
+
+/** One row on the Dictionaries sheet. [key] is stable across renames for taijobi's own files. */
+data class DictInfo(
+    val key: String,
+    val kind: DictKind,
+    val title: String,
+    val detail: String,
+    val state: DictState,
+    val file: File?,
+)
+
+object DictScan {
+    private val MAGIC = mapOf(
+        "CEDI" to DictKind.CEDICT, "DCMP" to DictKind.DECOMP, "STRK" to DictKind.STROKES,
+        "WKE3" to DictKind.ENDICT, "WKD3" to DictKind.DEDICT,
+    )
+
+    /**
+     * Everything in [dir] that is or looks like a dictionary, plus a MISSING row for each
+     * [known] key (key → title) that is gone. Keys not in [known] are NEW.
+     */
+    fun scan(dir: File, known: Map<String, String>): List<DictInfo> {
+        val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+        val out = mutableListOf<DictInfo>()
+        for (f in files) {
+            val name = f.name.lowercase()
+            val row = when {
+                name.endsWith(".bin") -> bin(f)
+                name.endsWith(".ifo") -> stardict(f)
+                name.endsWith(".mdx") -> DictInfo("file:${f.name}", DictKind.MDX, f.name,
+                    "MDX · can't be read yet · ${size(f.length())}", DictState.UNREADABLE, f)
+                else -> null
+            } ?: continue
+            // Two files with the same magic: the first one wins, the second says so.
+            out += if (out.any { it.key == row.key }) {
+                row.copy(key = "file:${f.name}", state = DictState.UNREADABLE, detail = "a second ${row.title}, not used")
+            } else row
+        }
+        val present = out.map { it.key }.toSet()
+        val withNew = out.map {
+            if (it.state == DictState.OK && it.key !in known) it.copy(state = DictState.NEW) else it
+        }
+        val missing = known.filterKeys { it !in present }.map { (key, title) ->
+            val kind = DictKind.entries.firstOrNull { "taijobi:${it.name}" == key } ?: DictKind.UNKNOWN
+            DictInfo(key, kind, title, "missing from the folder", DictState.MISSING, null)
+        }
+        return withNew + missing
+    }
+
+    private fun bin(f: File): DictInfo {
+        val head = ByteArray(8)
+        val n = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
+        val kind = if (n == 8) MAGIC[String(head, 0, 4, Charsets.US_ASCII)] else null
+        if (kind == null) {
+            return DictInfo("file:${f.name}", DictKind.UNKNOWN, f.name, "not a taijobi dictionary", DictState.UNREADABLE, f)
+        }
+        val count = (head[4].toLong() and 0xff) or (head[5].toLong() and 0xff shl 8) or
+            (head[6].toLong() and 0xff shl 16) or (head[7].toLong() and 0xff shl 24)
+        return DictInfo("taijobi:${kind.name}", kind, kind.title,
+            "${kind.about} · ${size(f.length())} · ${"%,d".format(count)} entries", DictState.OK, f)
+    }
+
+    private fun stardict(ifo: File): DictInfo {
+        val key = "file:${ifo.name}"
+        return try {
+            val info = StarDict.parseIfo(ifo)
+            val base = ifo.path.removeSuffix(".ifo")
+            val problem = when {
+                !File("$base.idx").exists() -> "the .idx file is missing"
+                !File("$base.dict").exists() && !File("$base.dict.dz").exists() -> "the .dict file is missing"
+                else -> null
+            }
+            val title = info["bookname"] ?: ifo.nameWithoutExtension
+            if (problem != null) DictInfo(key, DictKind.STARDICT, title, "StarDict · $problem", DictState.UNREADABLE, ifo)
+            else DictInfo(key, DictKind.STARDICT, title,
+                "StarDict · ${info["wordcount"]?.toLongOrNull()?.let { "%,d entries".format(it) } ?: "?"}", DictState.OK, ifo)
+        } catch (e: Exception) {
+            DictInfo(key, DictKind.STARDICT, ifo.name, "StarDict · ${e.message}", DictState.UNREADABLE, ifo)
+        }
+    }
+
+    fun size(bytes: Long): String = when {
+        bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
+        bytes >= 1_000 -> "${bytes / 1_000} KB"
+        else -> "$bytes B"
+    }
+}
+
+/** What's loaded, what's off, and what the Settings sheet shows. */
+object Dictionaries {
+    var rows by mutableStateOf<List<DictInfo>>(emptyList())
+        private set
+    var version by mutableStateOf(0)
+        private set
+    var starDicts: List<StarDict> = emptyList()
+        private set
+
+    private lateinit var prefs: android.content.SharedPreferences
+    private val open = mutableMapOf<String, File>()
+
+    fun isOn(key: String) = key !in prefs.getStringSet("off", emptySet())!!
+
+    fun setOn(key: String, on: Boolean) {
+        val off = prefs.getStringSet("off", emptySet())!!.toMutableSet()
+        if (on) off -= key else off += key
+        prefs.edit().putStringSet("off", off).apply()
+    }
+
+    /** Rescan the folder and (re)load what's on. Call off the main thread. */
+    fun reload(context: Context) {
+        if (!::prefs.isInitialized) prefs = context.getSharedPreferences("dictionaries", Context.MODE_PRIVATE)
+        val known = prefs.getString("known", null)?.let(::JSONObject)?.let { o ->
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.orEmpty()
+        val scanned = DictScan.scan(Folder.dictionaries, known)
+
+        for (kind in DictKind.entries.filter { it.native > 0 }) {
+            val row = scanned.firstOrNull { it.key == "taijobi:${kind.name}" && it.state != DictState.MISSING }
+            val want = row?.file?.takeIf { isOn(row.key) }
+            val had = open[kind.name]
+            if (want == null) {
+                if (had != null) { Native.close(kind.native); open.remove(kind.name) }
+            } else if (had != want || want.lastModified() != lastModified[kind.name]) {
+                if (Native.open(want.path) == kind.native) {
+                    open[kind.name] = want
+                    lastModified[kind.name] = want.lastModified()
+                }
+            }
+        }
+        starDicts = scanned.filter { it.kind == DictKind.STARDICT && it.state != DictState.UNREADABLE && it.state != DictState.MISSING && isOn(it.key) }
+            .mapNotNull { row -> runCatching { StarDict.open(row.file!!) }.getOrNull() }
+        rows = scanned
+        version++
+    }
+
+    private val lastModified = mutableMapOf<String, Long>()
+
+    /** After the sheet was seen: NEW rows become known, MISSING ones stay known until they're back. */
+    fun markSeen() {
+        val known = JSONObject(prefs.getString("known", "{}")!!)
+        for (r in rows) if (r.state != DictState.UNREADABLE) known.put(r.key, r.title)
+        prefs.edit().putString("known", known.toString()).apply()
+        rows = rows.map { if (it.state == DictState.NEW) it.copy(state = DictState.OK) else it }
+    }
+
+    /** Forget a missing dictionary. */
+    fun forget(key: String) {
+        val known = JSONObject(prefs.getString("known", "{}")!!)
+        known.remove(key)
+        prefs.edit().putString("known", known.toString()).apply()
+        rows = rows.filterNot { it.key == key }
+    }
+
+    val hasChinese get() = open.containsKey(DictKind.CEDICT.name)
+    val hasStrokes get() = open.containsKey(DictKind.STROKES.name)
+}

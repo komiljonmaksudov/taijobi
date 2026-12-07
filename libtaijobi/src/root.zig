@@ -24,6 +24,8 @@ const wiktdict = @import("wiktdict.zig");
 const segment = @import("segment.zig");
 const compound = @import("compound.zig");
 const native = @import("native.zig");
+const wordlist = @import("wordlist.zig");
+const umlaut = @import("umlaut.zig");
 
 // --- Fixed buffer allocator ---
 // Web build: 64MB covers dictionary compilation + pack-install JSON bodies
@@ -963,9 +965,10 @@ export fn hanzi_split_compound(word_ptr: [*]const u8, word_len: usize) ?[*]const
 }
 
 /// Native only (Android): map a dictionary file by path and load it. The kind
-/// comes from the file's magic. Returns the kind (1 cedict, 2 decomp,
-/// 3 strokes, 4 endict, 5 dedict) or a negative error: -1 can't open,
-/// -2 empty, -3 mmap failed, -4 not a taijobi dictionary, -5 path too long.
+/// comes from the file's magic; a file of the same kind replaces the old one.
+/// Returns the kind (1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict) or a
+/// negative error: -1 can't open, -2 empty, -3 mmap failed, -4 not a taijobi
+/// dictionary, -5 path too long.
 fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
     var buf: [4096]u8 = undefined;
     if (path_len >= buf.len) return -5;
@@ -977,18 +980,119 @@ fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
         error.MapFailed => -3,
         error.UnknownMagic => -4,
     };
-    switch (m.kind) {
-        .cedict => cedict.load(m.data.ptr, m.data.len),
-        .decomp => decompose.load(m.data.ptr, m.data.len),
-        .strokes => strokes_mod.load(m.data.ptr, m.data.len),
-        .endict => wiktdict.loadEn(m.data.ptr, m.data.len),
-        .dedict => wiktdict.loadDe(m.data.ptr, m.data.len),
-    }
+    setDict(m.kind, m.data);
     return @intFromEnum(m.kind);
 }
 
+/// Native only: unload and unmap a dictionary kind (1–5).
+fn hanzi_close_dict(kind: i32) callconv(.c) void {
+    const k = std.enums.fromInt(native.Kind, kind) orelse return;
+    setDict(k, &.{});
+}
+
+var mapped: [6][]const u8 = @splat(&.{});
+
+fn setDict(kind: native.Kind, data: []const u8) void {
+    const slot = &mapped[@intCast(@intFromEnum(kind))];
+    // Point the dictionary at the new data before unmapping the old.
+    switch (kind) {
+        .cedict => cedict.load(data.ptr, data.len),
+        .decomp => decompose.load(data.ptr, data.len),
+        .strokes => strokes_mod.load(data.ptr, data.len),
+        .endict => wiktdict.loadEn(data.ptr, data.len),
+        .dedict => wiktdict.loadDe(data.ptr, data.len),
+    }
+    if (slot.len > 0) native.unmap(slot.*);
+    slot.* = data;
+}
+
+/// One search over every loaded dictionary, grouped:
+/// `{"zh":[cedict…],"de":[wikt…],"en":[wikt…],"umlaut":"Häuser"}`.
+/// Hanzi → CEDICT prefix. Otherwise CEDICT by pinyin + English sense, and the
+/// German and English Wiktionary by prefix. "umlaut" is set when German only
+/// matched after adding umlauts ("Hauser" → "Häuser").
+export fn hanzi_search(query_ptr: [*]const u8, query_len: usize) ?[*]const u8 {
+    const q = std.mem.trim(u8, query_ptr[0..query_len], " \t\r\n");
+    const a = fba.allocator();
+    const part = 512 * 1024;
+    const zh_buf = a.alloc(u8, part) catch return null;
+    const zh2_buf = a.alloc(u8, part) catch return null;
+    const de_buf = a.alloc(u8, part) catch return null;
+    const en_buf = a.alloc(u8, part) catch return null;
+
+    var zh: []const u8 = "[]";
+    var zh2: []const u8 = "[]";
+    var de: []const u8 = "[]";
+    var en: []const u8 = "[]";
+    var umlaut_hit: ?[]const u8 = null;
+    var variants: umlaut.Variants = .{};
+
+    if (q.len > 0) {
+        if (lang_mod.detect(q) == .zh) {
+            zh = cedict.search(q, 30, zh_buf) orelse "[]";
+        } else {
+            zh = cedict.searchPinyin(q, 15, zh_buf) orelse "[]";
+            zh2 = cedict.searchEnglish(q, 10, zh2_buf) orelse "[]";
+            de = wiktdict.searchDe(q, 8, de_buf) orelse "[]";
+            en = wiktdict.searchEn(q, 8, en_buf) orelse "[]";
+            if (isEmptyJsonArray(de)) {
+                variants = umlaut.variants(q);
+                for (variants.slice()) |*v| {
+                    if (wiktdict.lookupDe(v.slice()) == null) continue;
+                    de = wiktdict.searchDe(v.slice(), 8, de_buf) orelse "[]";
+                    umlaut_hit = v.slice();
+                    break;
+                }
+            }
+        }
+    }
+
+    const out_len = 64 + zh.len + zh2.len + de.len + en.len + 256;
+    const out = a.alloc(u8, out_len) catch return null;
+    var o = types.JsonWriter.init(out);
+    o.writeStr("{\"zh\":");
+    // Pinyin and English hits in one array; drop the second "[]" seam.
+    if (isEmptyJsonArray(zh2)) {
+        o.writeStr(zh);
+    } else if (isEmptyJsonArray(zh)) {
+        o.writeStr(zh2);
+    } else {
+        o.writeStr(zh[0 .. zh.len - 1]);
+        o.writeByte(',');
+        o.writeStr(zh2[1..]);
+    }
+    o.writeStr(",\"de\":");
+    o.writeStr(de);
+    o.writeStr(",\"en\":");
+    o.writeStr(en);
+    if (umlaut_hit) |u| {
+        o.writeStr(",\"umlaut\":");
+        o.writeJsonString(u);
+    }
+    o.writeByte('}');
+    return makeLengthPrefixed(o.written());
+}
+
+/// Merge the word list files. Input: repeated [u32 name_len][name]
+/// [u32 data_len][data]. Output: see wordlist.toJson.
+export fn hanzi_words_merge(buf_ptr: [*]const u8, buf_len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const files = wordlist.parseFraming(a, buf_ptr[0..buf_len]) catch {
+        setError("bad framing");
+        return null;
+    };
+    const m = wordlist.merge(a, files) catch return null;
+    const out = wordlist.toJson(a, &m) catch return null;
+    return makeLengthPrefixed(out);
+}
+
 comptime {
-    if (!is_wasm) @export(&hanzi_open_dict, .{ .name = "hanzi_open_dict" });
+    if (!is_wasm) {
+        @export(&hanzi_open_dict, .{ .name = "hanzi_open_dict" });
+        @export(&hanzi_close_dict, .{ .name = "hanzi_close_dict" });
+    }
 }
 
 // Pull in tests from other modules
@@ -1009,4 +1113,6 @@ test {
     _ = @import("segment.zig");
     _ = @import("compound.zig");
     _ = @import("native.zig");
+    _ = @import("wordlist.zig");
+    _ = @import("umlaut.zig");
 }
