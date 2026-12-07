@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taijobi.app.Boot
 import com.taijobi.app.Dictionaries
+import com.taijobi.app.Downloads
+import com.taijobi.app.DictScan
+import com.taijobi.app.DictKind
 import com.taijobi.app.Lookup
 import com.taijobi.app.Native
 import com.taijobi.app.SearchResult
@@ -188,24 +193,38 @@ fun SearchScreen(focus: Boolean, onOpen: (word: String, lang: String?, ctx: Cont
 
 private fun groups(r: SearchResult, q: String): List<Group> {
     fun wikt(name: String, lang: String, list: List<com.taijobi.app.WiktEntry>, note: String? = null) =
-        Group(name, note, list.map { Hit(if (lang == "de") it.germanSpelling else it.word, lang, "", it.firstGloss) })
+        Group(name, note, list.map { Hit(when (lang) { "de" -> it.germanSpelling; "tr" -> it.turkishSpelling; else -> it.word }, lang, "", it.firstGloss) })
     // The best match first: an exact headword moves its dictionary to the top.
     val all = listOf(
         Group("CC-CEDICT", null, r.zh.map { Hit(it.simplified, "zh", it.pinyin, it.senses.take(3).joinToString("; ")) }),
         wikt("Wiktionary Deutsch", "de", r.de, r.umlaut?.let { "Showing results for $it" }),
         wikt("Wiktionary English", "en", r.en),
+        wikt("Wiktionary Türkçe", "tr", r.tr),
     ) + Dictionaries.starDicts.map { d -> Group(d.name, null, d.search(q).map { (w, text) -> Hit(w, null, "", text.lineSequence().first()) }) }
     return all.sortedByDescending { g -> g.hits.any { it.word.equals(q, ignoreCase = true) || it.word == r.umlaut } }
 }
 
 @Composable
 private fun NoDictionaries(onSettings: () -> Unit) {
+    val ctx = LocalContext.current
+    val chinese = listOf(DictKind.CEDICT, DictKind.DECOMP, DictKind.STROKES)
+    val busy = Downloads.progress.isNotEmpty()
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickable(onClick = onSettings)) {
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Column(Modifier.padding(20.dp)) {
             Text("No dictionaries yet", style = MaterialTheme.typography.titleMedium)
-            Grey("Put taijobi's .bin files or StarDict files into Eigenheim/Dictionaries. Eigenheim brings them from your Mac.",
-                MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp))
+            Grey("They download once from taijobi.com and stay on this phone.", MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp))
+            if (busy) {
+                val done = Downloads.progress.values.filter { it >= 0f }
+                Grey("Downloading… ${if (done.isEmpty()) "" else "${(done.first() * 100).toInt()} %"}", MaterialTheme.typography.titleSmall, Modifier.padding(top = 12.dp))
+            } else {
+                fun mb(k: List<DictKind>) = DictScan.size(Downloads.items.filter { it.kind in k }.sumOf { it.bytes })
+                Button(onClick = { Downloads.start(ctx, chinese + DictKind.DEDICT) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Text("Chinese + German · ${mb(chinese + DictKind.DEDICT)}")
+                }
+                TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text("Choose in Settings (English is ${mb(listOf(DictKind.ENDICT))})") }
+            }
+            Downloads.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

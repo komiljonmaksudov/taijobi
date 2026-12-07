@@ -29,6 +29,7 @@ object Speech {
         t.language = when (lang) {
             "zh" -> Locale.SIMPLIFIED_CHINESE
             "de" -> Locale.GERMAN
+            "tr" -> Locale.forLanguageTag("tr")
             else -> Locale.ENGLISH
         }
         t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say")

@@ -42,6 +42,7 @@ const header_size = 8; // magic + u32 count
 
 var en_data: []const u8 = &.{};
 var de_data: []const u8 = &.{};
+var tr_data: []const u8 = &.{};
 
 pub fn loadEn(ptr: [*]const u8, len: usize) void {
     en_data = ptr[0..len];
@@ -49,6 +50,10 @@ pub fn loadEn(ptr: [*]const u8, len: usize) void {
 
 pub fn loadDe(ptr: [*]const u8, len: usize) void {
     de_data = ptr[0..len];
+}
+
+pub fn loadTr(ptr: [*]const u8, len: usize) void {
+    tr_data = ptr[0..len];
 }
 
 pub fn unloadEn() void {
@@ -365,7 +370,7 @@ fn searchIn(d: []const u8, magic: *const [4]u8, query: []const u8, max_results: 
     return w.written();
 }
 
-// --- Public EN/DE API ---
+// --- Public EN/DE/TR API ---
 
 pub fn lookupEn(query: []const u8) ?LookupHit {
     return lookupIn(en_data, "WKE3", query);
@@ -381,6 +386,15 @@ pub fn searchEn(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
 
 pub fn searchDe(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
     return searchIn(de_data, "WKD3", query, max_results, buf);
+}
+
+/// Turkish (kaikki.org, English glosses). Keys store "İ" as "i" (see compile-wiktdict.ts).
+pub fn lookupTr(query: []const u8) ?LookupHit {
+    return lookupIn(tr_data, "WKT3", query);
+}
+
+pub fn searchTr(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
+    return searchIn(tr_data, "WKT3", query, max_results, buf);
 }
 
 // --- Tests against a hand-compiled fixture.

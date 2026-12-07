@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import java.io.File
 
-/** The Eigenheim folder: dictionaries in, the word list in and out. */
+/** The Eigenheim folder: your own dictionaries in, the word list in and out. */
 object Folder {
     var root: File = File(Environment.getExternalStorageDirectory(), "Eigenheim")
     val dictionaries get() = File(root, "Dictionaries")
@@ -16,11 +16,12 @@ object Folder {
 }
 
 enum class DictKind(val native: Int, val title: String, val about: String) {
-    CEDICT(1, "CC-CEDICT", "中文–English"),
-    DECOMP(2, "Make Me a Hanzi", "Characters"),
-    STROKES(3, "Make Me a Hanzi strokes", "Stroke order"),
-    ENDICT(4, "Wiktionary English", "kaikki.org"),
-    DEDICT(5, "Wiktionary Deutsch", "kaikki.org"),
+    CEDICT(1, "CC-CEDICT", "中文–English · CC BY-SA"),
+    DECOMP(2, "Make Me a Hanzi", "Characters · LGPL"),
+    STROKES(3, "Make Me a Hanzi strokes", "Stroke order · LGPL"),
+    ENDICT(4, "Wiktionary English", "kaikki.org · CC BY-SA"),
+    DEDICT(5, "Wiktionary Deutsch", "kaikki.org · CC BY-SA"),
+    TRDICT(6, "Wiktionary Türkçe", "kaikki.org · CC BY-SA"),
     STARDICT(0, "StarDict", "StarDict"),
     MDX(0, "MDX", "MDX"),
     UNKNOWN(0, "", ""),
@@ -36,12 +37,14 @@ data class DictInfo(
     val detail: String,
     val state: DictState,
     val file: File?,
+    /** Downloaded into the app (taijobi's own), not from Eigenheim. */
+    val builtIn: Boolean = false,
 )
 
 object DictScan {
     private val MAGIC = mapOf(
         "CEDI" to DictKind.CEDICT, "DCMP" to DictKind.DECOMP, "STRK" to DictKind.STROKES,
-        "WKE3" to DictKind.ENDICT, "WKD3" to DictKind.DEDICT,
+        "WKE3" to DictKind.ENDICT, "WKD3" to DictKind.DEDICT, "WKT3" to DictKind.TRDICT,
     )
 
     /**
@@ -108,6 +111,24 @@ object DictScan {
         }
     }
 
+    /**
+     * The app's downloaded dictionaries plus the Eigenheim folder. A taijobi file of a
+     * kind the app already has is listed but not used: the app's copy wins.
+     */
+    fun merge(app: List<DictInfo>, yours: List<DictInfo>): List<DictInfo> {
+        val mine = app.filter { it.state != DictState.UNREADABLE && it.state != DictState.MISSING }
+            .map { it.copy(state = DictState.OK, builtIn = true) }
+        val have = mine.map { it.key }.toSet()
+        return mine + yours.mapNotNull { r ->
+            when {
+                // taijobi's own kinds come from the app now; one gone from Eigenheim isn't missed.
+                r.state == DictState.MISSING && r.key.startsWith("taijobi:") -> null
+                r.key !in have -> r
+                else -> r.copy(key = "file:${r.file!!.name}", state = DictState.UNREADABLE, detail = "already downloaded in the app, this copy isn't used")
+            }
+        }
+    }
+
     fun size(bytes: Long): String = when {
         bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
         bytes >= 1_000 -> "${bytes / 1_000} KB"
@@ -136,12 +157,16 @@ object Dictionaries {
     }
 
     /** Rescan the folder and (re)load what's on. Call off the main thread. */
+    @Synchronized
     fun reload(context: Context) {
         if (!::prefs.isInitialized) prefs = context.getSharedPreferences("dictionaries", Context.MODE_PRIVATE)
         val known = prefs.getString("known", null)?.let(::JSONObject)?.let { o ->
             o.keys().asSequence().associateWith { o.getString(it) }
         }.orEmpty()
-        val scanned = DictScan.scan(Folder.dictionaries, known)
+        val scanned = DictScan.merge(
+            DictScan.scan(Downloads.dir(context), emptyMap()),
+            DictScan.scan(Folder.dictionaries, known),
+        )
 
         for (kind in DictKind.entries.filter { it.native > 0 }) {
             val row = scanned.firstOrNull { it.key == "taijobi:${kind.name}" && it.state != DictState.MISSING }

@@ -6,8 +6,12 @@ Design: `~/Desktop/Taijobi Design Files/Gramophone round 2026-12-07/`
 ## Decided (user, 2026-12-07)
 
 - Kotlin + Jetpack Compose + Material 3. No account, no server of its own.
-- Dictionaries in `/sdcard/Eigenheim/Dictionaries`, word list in
-  `/sdcard/Eigenheim/Taijobi`. Eigenheim syncs both to the Mac and server.
+- Word list in `/sdcard/Eigenheim/Taijobi` (your data, Eigenheim syncs it).
+  **Built-in dictionaries live in the app** (`filesDir/dictionaries`,
+  downloaded from `taijobi.com/data/*.bin`), never in Eigenheim: they are the
+  same for everyone, so syncing them costs space and protects nothing (user,
+  2026-12-07; wimg keeps its data in `filesDir` too). Dictionaries you add
+  yourself (StarDict, …) go in `/sdcard/Eigenheim/Dictionaries`.
 - Context is the centre: every lookup and saved word keeps its sentence + source.
 - Ask: Ollama on the Mac by default, Gemma 4 E2B (LiteRT-LM) on the phone as
   fallback. No API key, no cloud.
@@ -34,8 +38,9 @@ F-Droid builds from source on its own server, so from the start:
   downloaded by the user at runtime, never bundled — expect an anti-feature
   label for that.
 - **The repo needs an OSI license** (none yet; the user decides which).
-  sqlite3.c is public domain. Dictionary data isn't in the APK (it comes from
-  the Eigenheim folder), so CC BY-SA / LGPL data licenses don't bind the app.
+  sqlite3.c is public domain. Dictionary data isn't in the APK (downloaded at
+  runtime), so CC BY-SA / LGPL data licenses don't bind the app; each row in
+  Settings names its licence.
 - MANAGE_EXTERNAL_STORAGE is fine on F-Droid (it's a Play Store policy).
 - Aim for reproducible builds (pinned Zig, NDK, Gradle, AGP; no timestamps),
   so F-Droid can ship the APK signed with the user's own key.
@@ -81,6 +86,19 @@ on first start), append-only, one change per line:
 - Merge (Zig, shared by app and Mac MCP): per field, version `(t, device id)`,
   higher wins. On write `t = max(now, highest t seen + 1)`. A last line without
   `\n` is skipped until complete. Unknown fields kept. Delete is a field.
+
+## Dictionary downloads
+
+`Fetch.kt`: `Fetch.file` downloads to `name.bin.part`, continues a part with
+`Range`, checks length and magic, then renames, so a half file never gets the
+name the app mmaps (`FetchTest`, against a local HTTP server). `Downloads`
+queues kinds, reloads after each. Search shows "Chinese + German · 31 MB" when
+nothing is installed; English (141 MB) and Turkish are picked in Settings.
+A copy of a built-in kind in Eigenheim is listed but not used.
+
+Turkish (`trdict.bin`, magic `WKT3`, kind 6): kaikki.org Turkish extract,
+English glosses, `scripts/build-trdict.sh`. Keys store "İ" as "i" (JS lowercases
+it to i + U+0307); the app maps İ→i in queries. Android only for now.
 
 ## Dictionary scan
 

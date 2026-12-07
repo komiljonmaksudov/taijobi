@@ -30,7 +30,7 @@ SYNC_PORT=8092
 # fresh compile differs by a few bytes, which makes every client re-download.
 DATA_DIR=data/dist
 DATA_SOURCE="${DATA_SOURCE:-https://taijobi.com/data}"
-DICTS=(cedict decomp strokes endict dedict)
+DICTS=(cedict decomp strokes endict dedict trdict)
 
 die() { echo "error: $1" >&2; exit 1; }
 

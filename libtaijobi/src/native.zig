@@ -17,6 +17,7 @@ pub const Kind = enum(i32) {
     strokes = 3,
     endict = 4,
     dedict = 5,
+    trdict = 6,
 };
 
 pub const OpenError = error{ OpenFailed, Empty, MapFailed, UnknownMagic };
@@ -34,6 +35,7 @@ pub fn kindFromMagic(head: []const u8) ?Kind {
     if (std.mem.eql(u8, m, "STRK")) return .strokes;
     if (std.mem.eql(u8, m, "WKE3")) return .endict;
     if (std.mem.eql(u8, m, "WKD3")) return .dedict;
+    if (std.mem.eql(u8, m, "WKT3")) return .trdict;
     return null;
 }
 
@@ -67,6 +69,7 @@ pub fn unmap(data: []const u8) void {
 test "kindFromMagic" {
     try std.testing.expectEqual(Kind.cedict, kindFromMagic("CEDI\x00\x00").?);
     try std.testing.expectEqual(Kind.dedict, kindFromMagic("WKD3").?);
+    try std.testing.expectEqual(Kind.trdict, kindFromMagic("WKT3").?);
     // Stale v2 Wiktionary files must not load.
     try std.testing.expect(kindFromMagic("WKE2") == null);
     try std.testing.expect(kindFromMagic("CE") == null);

@@ -13,7 +13,7 @@ data class Entry(val word: String, val lang: String, val blocks: List<Block>, va
 object Lookup {
     fun isCjk(s: String) = s.codePoints().anyMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
 
-    /** [lang] is a hint ("de", "en", "zh"); null lets the dictionaries decide. */
+    /** [lang] is a hint ("de", "en", "tr", "zh"); null lets the dictionaries decide. */
     fun entry(word: String, lang: String? = null): Entry {
         val w = word.trim()
         if (isCjk(w)) {
@@ -26,10 +26,17 @@ object Lookup {
         val deHits = found.de.filter { it.word.equals(w, ignoreCase = true) }
         val de = deHits.flatMap { wikt(it, "Wiktionary Deutsch") }
         val en = found.en.filter { it.word.equals(w, ignoreCase = true) }.flatMap { wikt(it, "Wiktionary English") }
-        val l = lang ?: if (de.isNotEmpty()) "de" else "en"
-        val blocks = (if (l == "de") de + en else en + de) + starDict(w)
+        val key = w.replace('İ', 'i')
+        val trHits = found.tr.filter { it.word.equals(key, ignoreCase = true) }
+        val tr = trHits.flatMap { wikt(it, "Wiktionary Türkçe") }
+        val l = lang ?: when { de.isNotEmpty() -> "de"; tr.isNotEmpty() && en.isEmpty() -> "tr"; else -> "en" }
+        val blocks = when (l) { "de" -> de + en + tr; "tr" -> tr + en + de; else -> en + de + tr } + starDict(w)
         val parts = if (l == "de" || de.isNotEmpty()) Native.splitCompound(w) else emptyList()
-        val spelled = if (l == "de") deHits.firstOrNull()?.germanSpelling ?: w else w
+        val spelled = when (l) {
+            "de" -> deHits.firstOrNull()?.germanSpelling ?: w
+            "tr" -> trHits.firstOrNull()?.turkishSpelling ?: w
+            else -> w
+        }
         return Entry(spelled, l, blocks, parts)
     }
 

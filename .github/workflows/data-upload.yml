@@ -1,6 +1,6 @@
 name: Dictionary Data Build
 
-# Builds the dictionary binary files (cedict, decomp, strokes, endict, dedict)
+# Builds the dictionary binary files (cedict, decomp, strokes, endict, dedict, trdict)
 # and publishes them as the `dictionaries` workflow artifact. CI does the
 # multi-GB Wiktextract downloads so a laptop doesn't have to. Shipping them is
 # local: `make data-fetch` (downloads the latest artifact into
@@ -21,6 +21,7 @@ on:
       - "scripts/build-strokes.sh"
       - "scripts/build-endict.sh"
       - "scripts/build-dedict.sh"
+      - "scripts/build-trdict.sh"
       - "scripts/build-all-data.sh"
       - "scripts/compile-cedict.ts"
       - "scripts/compile-decomp.ts"
@@ -47,10 +48,11 @@ jobs:
       - name: Build CEDICT + decomposition + strokes
         run: ./scripts/build-all-data.sh
 
-      - name: Build EN/DE dictionaries
+      - name: Build EN/DE/TR dictionaries
         run: |
           ./scripts/build-endict.sh
           ./scripts/build-dedict.sh
+          ./scripts/build-trdict.sh
 
       - name: Stage all .bin files for upload
         run: |
@@ -60,6 +62,7 @@ jobs:
           cp libtaijobi/src/strokes.bin  upload/data/
           cp taijobi-web/static/data/endict.bin upload/data/
           cp taijobi-web/static/data/dedict.bin upload/data/
+          cp taijobi-web/static/data/trdict.bin upload/data/
           ls -lh upload/data/
 
       # Guard against the next silent OOM. The web WASM holds every dict in
@@ -97,6 +100,8 @@ jobs:
             [strokes.bin]=12
             [endict.bin]=175
             [dedict.bin]=20
+            # Android only: the web never loads it, so it is outside the sum above.
+            [trdict.bin]=8
           )
           fail=0
           for f in upload/data/*.bin; do

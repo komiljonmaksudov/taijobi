@@ -30,12 +30,14 @@ object Native {
     fun close(kind: Int) = lock.withLock { closeDict(kind) }
 
     fun search(query: String): SearchResult {
-        val o = json(1, query)?.let(::JSONObject) ?: return SearchResult.EMPTY
+        // Turkish keys store "İ" as "i"; the engine only lowercases ASCII.
+        val o = json(1, query.replace('İ', 'i'))?.let(::JSONObject) ?: return SearchResult.EMPTY
         val zh = o.optJSONArray("zh").objects().map(::cedictHit).distinctBy { it.simplified + it.pinyin }
         return SearchResult(
             zh = zh,
             de = o.optJSONArray("de").objects().map(::wiktEntry),
             en = o.optJSONArray("en").objects().map(::wiktEntry),
+            tr = o.optJSONArray("tr").objects().map(::wiktEntry),
             umlaut = o.optString("umlaut").ifEmpty { null },
         )
     }

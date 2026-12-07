@@ -160,7 +160,7 @@ fun EntryScreen(
 }
 
 private fun langLabel(e: Entry): String {
-    val l = when (e.lang) { "zh" -> "中文"; "de" -> "Deutsch"; else -> "English" }
+    val l = when (e.lang) { "zh" -> "中文"; "de" -> "Deutsch"; "tr" -> "Türkçe"; else -> "English" }
     val pos = e.blocks.firstOrNull()?.pos?.takeIf { it.isNotBlank() }
         ?: if (e.lang == "zh" && e.blocks.any { b -> b.meanings.any { "(idiom)" in it.text } }) "idiom" else null
     return listOfNotNull(l, pos).joinToString(" · ")

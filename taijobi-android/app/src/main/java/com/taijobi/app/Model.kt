@@ -13,19 +13,24 @@ data class WiktEntry(val word: String, val groups: List<WiktGroup>) {
     /** The dictionary keys words in lowercase; German nouns and names are written capitalised. */
     val germanSpelling: String
         get() = if (groups.any { it.pos == "n" || it.pos == "name" }) word.replaceFirstChar { it.uppercaseChar() } else word
+
+    /** Turkish keys are lowercase too; names get their capital back, Turkish-style (i → İ). */
+    val turkishSpelling: String
+        get() = if (groups.any { it.pos == "name" }) word.replaceFirstChar { it.titlecase(java.util.Locale.forLanguageTag("tr")) } else word
 }
 
 data class SearchResult(
     val zh: List<CedictHit>,
     val de: List<WiktEntry>,
     val en: List<WiktEntry>,
+    val tr: List<WiktEntry>,
     /** Set when German only matched with umlauts added ("Hauser" → "Häuser"). */
     val umlaut: String?,
 ) {
-    val isEmpty get() = zh.isEmpty() && de.isEmpty() && en.isEmpty()
+    val isEmpty get() = zh.isEmpty() && de.isEmpty() && en.isEmpty() && tr.isEmpty()
 
     companion object {
-        val EMPTY = SearchResult(emptyList(), emptyList(), emptyList(), null)
+        val EMPTY = SearchResult(emptyList(), emptyList(), emptyList(), emptyList(), null)
     }
 }
 

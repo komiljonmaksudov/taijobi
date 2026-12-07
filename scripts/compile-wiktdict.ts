@@ -7,6 +7,7 @@
  * Example:
  *   bun scripts/compile-wiktdict.ts data/kaikki-en.jsonl taijobi-web/static/data/endict.bin WKE3
  *   bun scripts/compile-wiktdict.ts data/kaikki-de.jsonl taijobi-web/static/data/dedict.bin WKD3
+ *   bun scripts/compile-wiktdict.ts data/kaikki-tr.jsonl taijobi-web/static/data/trdict.bin WKT3
  *
  * Binary format (v3):
  *   Header (8 bytes): magic (4 bytes, "WKE3" or "WKD3") + count: u32 LE
@@ -298,7 +299,9 @@ async function parseJsonlStream(inputPath: string): Promise<CompiledEntry[]> {
 		const pos = POS_MAP[raw.pos] ?? raw.pos?.slice(0, 4) ?? "";
 		const etymology = cleanEtymology(raw.etymology_text);
 
-		const key = word.toLowerCase();
+		// "İ".toLowerCase() is "i" + U+0307 (a combining dot), which no typed query
+		// matches; Turkish dotted capital I is plain i in the key.
+		const key = word.replace(/İ/g, "i").toLowerCase();
 		let posMap = byWord.get(key);
 		if (!posMap) {
 			posMap = new Map();
@@ -479,7 +482,7 @@ function compileBinary(entries: CompiledEntry[], magic: string): Uint8Array {
 async function main() {
 	if (process.argv.length < 5) {
 		console.log("Usage: bun scripts/compile-wiktdict.ts <input.jsonl> <output.bin> <magic>");
-		console.log("  magic: WKE3 for English, WKD3 for German (v3 format)");
+		console.log("  magic: WKE3 for English, WKD3 for German, WKT3 for Turkish (v3 format)");
 		process.exit(1);
 	}
 
@@ -491,8 +494,8 @@ async function main() {
 		console.error("Magic must be exactly 4 characters");
 		process.exit(1);
 	}
-	if (magic !== "WKE3" && magic !== "WKD3") {
-		console.warn(`Magic ${magic} is non-standard. Expected WKE3 or WKD3 for v3 format.`);
+	if (magic !== "WKE3" && magic !== "WKD3" && magic !== "WKT3") {
+		console.warn(`Magic ${magic} is non-standard. Expected WKE3, WKD3 or WKT3 for v3 format.`);
 	}
 
 	console.log(`Reading ${inputPath}…`);

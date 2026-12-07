@@ -966,7 +966,7 @@ export fn hanzi_split_compound(word_ptr: [*]const u8, word_len: usize) ?[*]const
 
 /// Native only (Android): map a dictionary file by path and load it. The kind
 /// comes from the file's magic; a file of the same kind replaces the old one.
-/// Returns the kind (1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict) or a
+/// Returns the kind (1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict, 6 trdict) or a
 /// negative error: -1 can't open, -2 empty, -3 mmap failed, -4 not a taijobi
 /// dictionary, -5 path too long.
 fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
@@ -984,13 +984,13 @@ fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
     return @intFromEnum(m.kind);
 }
 
-/// Native only: unload and unmap a dictionary kind (1–5).
+/// Native only: unload and unmap a dictionary kind (1–6).
 fn hanzi_close_dict(kind: i32) callconv(.c) void {
     const k = std.enums.fromInt(native.Kind, kind) orelse return;
     setDict(k, &.{});
 }
 
-var mapped: [6][]const u8 = @splat(&.{});
+var mapped: [7][]const u8 = @splat(&.{});
 
 fn setDict(kind: native.Kind, data: []const u8) void {
     const slot = &mapped[@intCast(@intFromEnum(kind))];
@@ -1001,13 +1001,14 @@ fn setDict(kind: native.Kind, data: []const u8) void {
         .strokes => strokes_mod.load(data.ptr, data.len),
         .endict => wiktdict.loadEn(data.ptr, data.len),
         .dedict => wiktdict.loadDe(data.ptr, data.len),
+        .trdict => wiktdict.loadTr(data.ptr, data.len),
     }
     if (slot.len > 0) native.unmap(slot.*);
     slot.* = data;
 }
 
 /// One search over every loaded dictionary, grouped:
-/// `{"zh":[cedict…],"de":[wikt…],"en":[wikt…],"umlaut":"Häuser"}`.
+/// `{"zh":[cedict…],"de":[wikt…],"en":[wikt…],"tr":[wikt…],"umlaut":"Häuser"}`.
 /// Hanzi → CEDICT prefix. Otherwise CEDICT by pinyin + English sense, and the
 /// German and English Wiktionary by prefix. "umlaut" is set when German only
 /// matched after adding umlauts ("Hauser" → "Häuser").
@@ -1019,11 +1020,13 @@ export fn hanzi_search(query_ptr: [*]const u8, query_len: usize) ?[*]const u8 {
     const zh2_buf = a.alloc(u8, part) catch return null;
     const de_buf = a.alloc(u8, part) catch return null;
     const en_buf = a.alloc(u8, part) catch return null;
+    const tr_buf = a.alloc(u8, part) catch return null;
 
     var zh: []const u8 = "[]";
     var zh2: []const u8 = "[]";
     var de: []const u8 = "[]";
     var en: []const u8 = "[]";
+    var tr: []const u8 = "[]";
     var umlaut_hit: ?[]const u8 = null;
     var variants: umlaut.Variants = .{};
 
@@ -1035,6 +1038,7 @@ export fn hanzi_search(query_ptr: [*]const u8, query_len: usize) ?[*]const u8 {
             zh2 = cedict.searchEnglish(q, 10, zh2_buf) orelse "[]";
             de = wiktdict.searchDe(q, 8, de_buf) orelse "[]";
             en = wiktdict.searchEn(q, 8, en_buf) orelse "[]";
+            tr = wiktdict.searchTr(q, 8, tr_buf) orelse "[]";
             if (isEmptyJsonArray(de)) {
                 variants = umlaut.variants(q);
                 for (variants.slice()) |*v| {
@@ -1047,7 +1051,7 @@ export fn hanzi_search(query_ptr: [*]const u8, query_len: usize) ?[*]const u8 {
         }
     }
 
-    const out_len = 64 + zh.len + zh2.len + de.len + en.len + 256;
+    const out_len = 64 + zh.len + zh2.len + de.len + en.len + tr.len + 256;
     const out = a.alloc(u8, out_len) catch return null;
     var o = types.JsonWriter.init(out);
     o.writeStr("{\"zh\":");
@@ -1065,6 +1069,8 @@ export fn hanzi_search(query_ptr: [*]const u8, query_len: usize) ?[*]const u8 {
     o.writeStr(de);
     o.writeStr(",\"en\":");
     o.writeStr(en);
+    o.writeStr(",\"tr\":");
+    o.writeStr(tr);
     if (umlaut_hit) |u| {
         o.writeStr(",\"umlaut\":");
         o.writeJsonString(u);

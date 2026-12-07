@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -39,9 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.taijobi.app.AskSettings
 import com.taijobi.app.DictInfo
+import com.taijobi.app.DictKind
+import com.taijobi.app.DictScan
+import com.taijobi.app.Downloads
 import com.taijobi.app.DictState
 import com.taijobi.app.Dictionaries
-import com.taijobi.app.Folder
 import com.taijobi.app.Ollama
 import com.taijobi.app.PhoneModel
 import com.taijobi.app.WordList
@@ -59,19 +62,21 @@ fun SettingsSheet(onDismiss: () -> Unit, onReload: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = ::close, sheetState = sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                Button(onClick = { scope.launch { sheet.hide(); close() } }) { Text("Done") }
-            }
+            Text("Settings", style = MaterialTheme.typography.headlineSmall)
 
-            Label("Dictionaries · ${Folder.dictionaries.path}", Modifier.padding(top = 16.dp))
+            Label("Dictionaries in the app", Modifier.padding(top = 16.dp))
+            Grey("The same for everyone, so they stay on this phone and aren't synced. Downloaded from taijobi.com.",
+                MaterialTheme.typography.bodyMedium)
             val rows = Dictionaries.rows
-            if (rows.isEmpty()) {
-                Grey("Nothing here yet. Copy taijobi's .bin files (cedict, decomp, strokes, dedict, endict) or StarDict files into this folder on your Mac's Eigenheim; they arrive here by themselves.",
-                    MaterialTheme.typography.bodyMedium)
+            BuiltIn(rows, onReload)
+
+            Label("Your dictionaries · Eigenheim/Dictionaries", Modifier.padding(top = 20.dp))
+            val yours = rows.filter { !it.builtIn }
+            if (yours.isEmpty()) {
+                Grey("StarDict files you put into this folder on your Mac arrive here by themselves.", MaterialTheme.typography.bodyMedium)
             }
-            rows.filter { it.state != DictState.MISSING }.forEach { r -> DictRow(r) { on -> Dictionaries.setOn(r.key, on); onReload() } }
-            rows.filter { it.state == DictState.MISSING }.forEach { r ->
+            yours.filter { it.state != DictState.MISSING }.forEach { r -> DictRow(r) { on -> Dictionaries.setOn(r.key, on); onReload() } }
+            yours.filter { it.state == DictState.MISSING }.forEach { r ->
                 Row(Modifier.padding(vertical = 10.dp)) {
                     Icon(Icons.Outlined.WarningAmber, null, Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
@@ -93,6 +98,35 @@ fun SettingsSheet(onDismiss: () -> Unit, onReload: () -> Unit) {
             Spacer(Modifier.height(32.dp))
         }
     }
+}
+
+@Composable
+private fun BuiltIn(rows: List<DictInfo>, onReload: () -> Unit) {
+    val ctx = LocalContext.current
+    val missing = Downloads.items.filter { i -> rows.none { it.builtIn && it.kind == i.kind } }
+    Downloads.items.forEach { item ->
+        val row = rows.firstOrNull { it.builtIn && it.kind == item.kind }
+        if (row != null) DictRow(row) { on -> Dictionaries.setOn(row.key, on); onReload() }
+        else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(item.kind.title, style = MaterialTheme.typography.titleMedium)
+                Grey("${item.kind.about} · ${DictScan.size(item.bytes)}", MaterialTheme.typography.bodyMedium)
+            }
+            val p = Downloads.progress[item.kind]
+            when {
+                p == null -> TextButton(onClick = { Downloads.start(ctx, listOf(item.kind)) }) { Text("Download") }
+                p < 0f -> Grey("waiting")
+                else -> Grey("${(p * 100).toInt()} %")
+            }
+        }
+    }
+    if (missing.size > 1 && missing.none { it.kind in Downloads.progress }) {
+        OutlinedButton(onClick = { Downloads.start(ctx, missing.map { it.kind }) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text("Download all · ${DictScan.size(missing.sumOf { it.bytes })}")
+        }
+    }
+    if (missing.any { it.kind == DictKind.ENDICT }) Grey("Wiktionary English is big; Wi-Fi is better for it.", MaterialTheme.typography.bodySmall, Modifier.padding(top = 4.dp))
+    Downloads.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
 }
 
 @Composable
