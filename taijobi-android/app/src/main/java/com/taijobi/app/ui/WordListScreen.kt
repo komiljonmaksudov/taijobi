@@ -2,6 +2,7 @@ package com.taijobi.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,7 +50,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 @Composable
-fun WordListScreen(onOpen: (Word, Sighting?) -> Unit, onSettings: () -> Unit) {
+fun WordListScreen(onOpen: (Word, Sighting?) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     var bySource by rememberSaveable { mutableStateOf(false) }
     val words = WordList.words
     var shorts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -55,25 +58,17 @@ fun WordListScreen(onOpen: (Word, Sighting?) -> Unit, onSettings: () -> Unit) {
         shorts = withContext(Dispatchers.IO) { words.associate { it.id to Lookup.short(it.word, it.lang) } }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Word list", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.width(12.dp))
-            Grey(if (words.size == 1) "1 word" else "${words.size} words", MaterialTheme.typography.titleMedium, Modifier.weight(1f))
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            SegmentedButton(!bySource, { bySource = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("By date") }
-            SegmentedButton(bySource, { bySource = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("By source") }
-        }
-        if (words.isEmpty()) {
-            Grey(
-                "No saved words yet. Look a word up, here or from any app's text selection menu, and save it with its sentence.",
-                MaterialTheme.typography.bodyLarge, Modifier.padding(24.dp),
-            )
-            return
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = barPadding()) {
+            item {
+                Title("Word list", Modifier.padding(top = 12.dp, bottom = 4.dp), note = if (words.size == 1) "1 word" else "${words.size} words")
+            }
+            if (words.isEmpty()) item {
+                Grey(
+                    "No saved words yet. Look a word up, here or from any app's text selection menu, and save it with its sentence.",
+                    MaterialTheme.typography.bodyLarge, Modifier.padding(vertical = 24.dp),
+                )
+            }
             if (!bySource) {
                 byDate(words).forEach { (label, list) ->
                     item(key = "h-$label") { Label(label, Modifier.padding(top = 8.dp)) }
@@ -95,7 +90,16 @@ fun WordListScreen(onOpen: (Word, Sighting?) -> Unit, onSettings: () -> Unit) {
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+        }
+        FloatingBar {
+            BarIcon(Icons.Outlined.Search, "Search", onClick = onSearch)
+            BarIcon(Icons.Outlined.Bookmark, "Word list", selected = true) {}
+            BarFill()
+            SingleChoiceSegmentedButtonRow(Modifier.width(150.dp)) {
+                SegmentedButton(!bySource, { bySource = false }, SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("Date") }
+                SegmentedButton(bySource, { bySource = true }, SegmentedButtonDefaults.itemShape(1, 2), icon = {}) { Text("Source") }
+            }
+            BarIcon(Icons.Outlined.Settings, "Settings", onClick = onSettings)
         }
     }
 }

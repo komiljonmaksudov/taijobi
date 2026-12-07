@@ -121,11 +121,8 @@ fun AskScreen(entry: Entry, context: Context?, firstQuestion: String?, onBack: (
     LaunchedEffect(Unit) { if (firstQuestion != null) ask(firstQuestion) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Text("Ask", style = MaterialTheme.typography.titleLarge)
-        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Title("Ask", Modifier.padding(top = 12.dp, bottom = 8.dp))
             if (context != null) {
                 SourceLine(context.source)
                 Text(marked(context.sentence, context.at, 80), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
@@ -168,24 +165,21 @@ fun AskScreen(entry: Entry, context: Context?, firstQuestion: String?, onBack: (
             }
             Spacer(Modifier.height(16.dp))
         }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarSurface(Modifier.navigationBarsPadding()) {
+            BarIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
             TextField(
                 value = input, onValueChange = { input = it },
-                placeholder = { Text(if (context != null) "Ask about this sentence…" else "Ask about this word…") },
-                shape = RoundedCornerShape(28.dp),
+                placeholder = { Text(if (context != null) "Ask about this sentence…" else "Ask about this word…", maxLines = 1) },
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                 ),
+                maxLines = 3,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
-            FilledIconButton(
-                onClick = { if (input.isNotBlank()) { ask(input.trim()); input = "" } },
-                modifier = Modifier.size(52.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
-            ) { Icon(Icons.Outlined.ArrowUpward, "Ask") }
+            FilledIconButton(onClick = { if (input.isNotBlank()) { ask(input.trim()); input = "" } }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.ArrowUpward, "Ask")
+            }
         }
     }
 }

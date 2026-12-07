@@ -90,22 +90,19 @@ fun EntryScreen(
     val e = entry
     val saved = e != null && WordList.find(e.lang, e.word) != null
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Grey(e?.let { langLabel(it) } ?: "", MaterialTheme.typography.titleMedium, Modifier.weight(1f))
-            IconButton(onClick = {
-                val text = buildString {
-                    append(word)
-                    e?.reading?.let { append(" · $it") }
-                    e?.short?.takeIf { it.isNotEmpty() }?.let { append("\n$it") }
-                    context?.let { append("\n\n${it.sentence}") }
-                }
-                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-            }) { Icon(Icons.Outlined.Share, "Share") }
+    fun share() {
+        val text = buildString {
+            append(word)
+            e?.reading?.let { append(" · $it") }
+            e?.short?.takeIf { it.isNotEmpty() }?.let { append("\n$it") }
+            context?.let { append("\n\n${it.sentence}") }
         }
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    }
 
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(barPadding())) {
+            Grey(e?.let { langLabel(it) } ?: "", MaterialTheme.typography.titleMedium, Modifier.padding(top = 16.dp, bottom = 8.dp))
             if (context != null) SentenceCard(context)
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
@@ -133,16 +130,7 @@ fun EntryScreen(
             }
 
             if (e != null && e.parts.size > 1) Parts(e)
-
-            if (e != null) {
-                Spacer(Modifier.height(20.dp))
-                Button(onClick = { onAsk(e, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.Chat, null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (context != null) "Ask about this sentence" else "Ask about this word", style = MaterialTheme.typography.titleMedium)
-                }
-                Suggestions(e, context != null) { onAsk(e, it) }
-            }
+            if (e != null) Suggestions(e, context != null) { onAsk(e, it) }
 
             if (tiles.isNotEmpty()) {
                 Label("Characters · tap for stroke order", Modifier.padding(top = 12.dp))
@@ -150,30 +138,23 @@ fun EntryScreen(
                     tiles.take(6).forEach { t -> CharTile(t, Modifier.weight(1f)) { onCharacter(t.ch) } }
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
 
-        if (e != null && e.blocks.isNotEmpty()) {
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        if (saved) WordList.remove(WordList.wordId(e.lang, e.word))
-                        else WordList.save(e.word, e.lang, context?.sentence, context?.at, context?.source)
-                    },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+        FloatingBar {
+            BarIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
+            BarFill()
+            BarIcon(Icons.Outlined.Share, "Share", onClick = ::share)
+            if (e != null && e.blocks.isNotEmpty()) {
+                BarIcon(
+                    if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (saved) "Saved · remove" else if (context != null) "Save with sentence" else "Save",
+                    selected = saved,
                 ) {
-                    Icon(if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        when {
-                            saved -> "Saved · tap to remove"
-                            context != null -> "Save with sentence"
-                            else -> "Save to word list"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    if (saved) WordList.remove(WordList.wordId(e.lang, e.word))
+                    else WordList.save(e.word, e.lang, context?.sentence, context?.at, context?.source)
                 }
             }
+            if (e != null) BarAction("Ask", Icons.AutoMirrored.Outlined.Chat) { onAsk(e, null) }
         }
     }
 }
@@ -270,7 +251,8 @@ private fun Parts(e: Entry) {
 @Composable
 private fun Suggestions(e: Entry, hasSentence: Boolean, onPick: (String) -> Unit) {
     val qs = suggestions(e, hasSentence)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+    Label("Ask", Modifier.padding(top = 20.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         qs.forEach { q ->
             OutlinedButton(onClick = { onPick(q) }, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Text(q, fontWeight = FontWeight.Normal)

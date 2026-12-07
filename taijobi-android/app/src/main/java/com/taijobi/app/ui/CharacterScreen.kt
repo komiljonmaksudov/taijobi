@@ -80,21 +80,14 @@ fun CharacterScreen(ch: String, onBack: () -> Unit, onCharacter: (String) -> Uni
     }
     val inList = WordList.words.filter { ch in it.word }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Grey("Character", MaterialTheme.typography.titleMedium)
-        }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            val s = strokes
-            if (s != null && s.paths.isNotEmpty()) {
-                var run by remember(ch) { mutableIntStateOf(0) }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    StrokeOrder(s, run, Modifier.fillMaxWidth().aspectRatio(1f))
-                    IconButton(onClick = { run++ }, modifier = Modifier.align(Alignment.BottomEnd)) {
-                        Icon(Icons.Outlined.Replay, "Draw again")
-                    }
-                }
+    var run by remember(ch) { mutableIntStateOf(0) }
+    val s = strokes
+    val animated = s != null && s.paths.isNotEmpty()
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(barPadding())) {
+            if (s != null && animated) {
+                StrokeOrder(s, run, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).aspectRatio(1f))
             } else {
                 Text(ch, fontFamily = Serif, fontSize = 160.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
                 if (s == null && strokes == null) Grey("No stroke data for this character.")
@@ -145,7 +138,11 @@ fun CharacterScreen(ch: String, onBack: () -> Unit, onCharacter: (String) -> Uni
                     Grey(Lookup.short(w.word, w.lang), MaterialTheme.typography.bodyMedium)
                 }
             }
-            Spacer(Modifier.height(32.dp))
+        }
+        FloatingBar {
+            BarIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
+            BarFill()
+            if (animated) BarIcon(Icons.Outlined.Replay, "Draw again") { run++ }
         }
     }
 }

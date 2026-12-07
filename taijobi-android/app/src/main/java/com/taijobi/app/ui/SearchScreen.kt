@@ -4,6 +4,7 @@ import android.content.Context as AndroidContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,12 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -38,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +79,7 @@ data class Group(val name: String, val note: String?, val hits: List<Hit>)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(onOpen: (word: String, lang: String?, ctx: Context?) -> Unit, onSettings: () -> Unit) {
+fun SearchScreen(focus: Boolean, onOpen: (word: String, lang: String?, ctx: Context?) -> Unit, onWordList: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
@@ -95,26 +100,12 @@ fun SearchScreen(onOpen: (word: String, lang: String?, ctx: Context?) -> Unit, o
         onOpen(word, lang, c)
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextField(
-                value = query, onValueChange = { query = it },
-                placeholder = { Text("中文, pinyin, Deutsch, English") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
-        }
+    val focuser = remember { FocusRequester() }
+    LaunchedEffect(focus) { if (focus) focuser.requestFocus() }
 
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyColumn(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp), contentPadding = barPadding()) {
+            item { Title("Search", Modifier.padding(top = 12.dp)) }
             if (Dictionaries.rows.none { it.state.name == "OK" || it.state.name == "NEW" }) {
                 item { NoDictionaries(onSettings) }
             }
@@ -175,7 +166,22 @@ fun SearchScreen(onOpen: (word: String, lang: String?, ctx: Context?) -> Unit, o
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+        }
+        FloatingBar {
+            TextField(
+                value = query, onValueChange = { query = it },
+                placeholder = { Text("Look up a word", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                ),
+                modifier = Modifier.weight(1f).focusRequester(focuser),
+            )
+            BarIcon(Icons.Outlined.BookmarkBorder, "Word list", onClick = onWordList)
+            BarIcon(Icons.Outlined.Settings, "Settings", onClick = onSettings)
         }
     }
 }

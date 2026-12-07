@@ -15,20 +15,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -84,32 +79,23 @@ class MainActivity : ComponentActivity() {
         var tab by rememberSaveable { mutableStateOf(0) }
         var settings by rememberSaveable { mutableStateOf(false) }
         fun push(s: Screen) { stack += s }
-        BackHandler(stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+        BackHandler(stack.isNotEmpty() || tab == 1) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = 0 }
 
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        var focusSearch by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
             when (val top = stack.lastOrNull()) {
-                is Screen.Entry -> Box(Modifier.safeDrawingPadding()) {
-                    EntryScreen(top.word, top.lang, top.ctx, top.ask, onBack = { stack.removeAt(stack.lastIndex) },
-                        onCharacter = { push(Screen.Character(it)) },
-                        onAsk = { e, q -> stack[stack.lastIndex] = top.copy(ask = false); push(Screen.Ask(e, top.ctx, q)) })
-                }
-                is Screen.Character -> Box(Modifier.safeDrawingPadding()) {
-                    CharacterScreen(top.ch, onBack = { stack.removeAt(stack.lastIndex) }, onCharacter = { push(Screen.Character(it)) },
-                        onWord = { w -> push(Screen.Entry(w.word, w.lang, w.sightings.firstOrNull()?.let { Context(it.sentence, it.at, it.source) })) })
-                }
-                is Screen.Ask -> Box(Modifier.safeDrawingPadding()) {
-                    AskScreen(top.entry, top.ctx, top.question, onBack = { stack.removeAt(stack.lastIndex) })
-                }
-                null -> Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).statusBarsPadding()) {
-                        if (tab == 0) SearchScreen(onOpen = { w, l, c -> push(Screen.Entry(w, l, c)) }, onSettings = { settings = true })
-                        else WordListScreen(onOpen = { w, s -> push(Screen.Entry(w.word, w.lang, s?.let { Context(it.sentence, it.at, it.source) })) },
-                            onSettings = { settings = true })
-                    }
-                    NavigationBar {
-                        NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Outlined.Search, null) }, label = { Text("Search") })
-                        NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Outlined.BookmarkBorder, null) }, label = { Text("Word list") })
-                    }
+                is Screen.Entry -> EntryScreen(top.word, top.lang, top.ctx, top.ask, onBack = { stack.removeAt(stack.lastIndex) },
+                    onCharacter = { push(Screen.Character(it)) },
+                    onAsk = { e, q -> stack[stack.lastIndex] = top.copy(ask = false); push(Screen.Ask(e, top.ctx, q)) })
+                is Screen.Character -> CharacterScreen(top.ch, onBack = { stack.removeAt(stack.lastIndex) }, onCharacter = { push(Screen.Character(it)) },
+                    onWord = { w -> push(Screen.Entry(w.word, w.lang, w.sightings.firstOrNull()?.let { Context(it.sentence, it.at, it.source) })) })
+                is Screen.Ask -> AskScreen(top.entry, top.ctx, top.question, onBack = { stack.removeAt(stack.lastIndex) })
+                null -> if (tab == 0) {
+                    SearchScreen(focusSearch, onOpen = { w, l, c -> push(Screen.Entry(w, l, c)) },
+                        onWordList = { tab = 1 }, onSettings = { settings = true })
+                } else {
+                    WordListScreen(onOpen = { w, s -> push(Screen.Entry(w.word, w.lang, s?.let { Context(it.sentence, it.at, it.source) })) },
+                        onSearch = { tab = 0; focusSearch = true }, onSettings = { settings = true })
                 }
             }
             if (settings) SettingsSheet(onDismiss = { settings = false }, onReload = { Boot.refresh(this@MainActivity) })

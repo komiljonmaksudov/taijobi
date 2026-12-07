@@ -102,3 +102,12 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 fun Grey(text: String, style: TextStyle = MaterialTheme.typography.bodySmall, modifier: Modifier = Modifier) {
     Text(text, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
+
+/** A screen's heading: words only, nothing to press (actions live in the bar). */
+@Composable
+fun Title(text: String, modifier: Modifier = Modifier, note: String? = null) {
+    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+        Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+        if (note != null) Grey(note, MaterialTheme.typography.titleMedium, Modifier.padding(start = 12.dp, bottom = 4.dp))
+    }
+}
