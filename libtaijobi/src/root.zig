@@ -21,6 +21,9 @@ const strokes_mod = @import("strokes.zig");
 const csv_mod = @import("csv.zig");
 const apkg_mod = @import("apkg.zig");
 const wiktdict = @import("wiktdict.zig");
+const segment = @import("segment.zig");
+const compound = @import("compound.zig");
+const native = @import("native.zig");
 
 // --- Fixed buffer allocator ---
 // Web build: 64MB covers dictionary compilation + pack-install JSON bodies
@@ -905,6 +908,89 @@ fn wasmDbLoad(ptr: [*]const u8, len: c_int) callconv(.c) c_int {
     return sqlite.wasm_vfs.wasm_vfs_load_db("taijobi.db", ptr, len);
 }
 
+// === Phase 7 — Android: sentence + compound split, dictionaries by path ===
+
+fn cedictHas(s: []const u8) bool {
+    return cedict.lookup(s) != null;
+}
+
+fn dedictHas(s: []const u8) bool {
+    return wiktdict.lookupDe(s) != null;
+}
+
+/// Split text into tokens: CJK by longest CEDICT match (4 → 1 chars), Latin
+/// runs as words, the rest one code point each. Tokens cover the input
+/// exactly. `[{"t":"画蛇添足","k":"zh","hit":true}, …]`
+export fn hanzi_split_sentence(text_ptr: [*]const u8, text_len: usize) ?[*]const u8 {
+    const json = segment.toJson(text_ptr[0..text_len], cedictHas, &json_buf) orelse {
+        setError("sentence too long");
+        return null;
+    };
+    return makeLengthPrefixed(json);
+}
+
+/// Split a German compound into dedict headwords.
+/// `{"parts":[{"text":"Bundes","base":"Bund","link":"es","gloss":"…"}, …]}`,
+/// `{"parts":[]}` when there is no split of two or more dictionary words.
+export fn hanzi_split_compound(word_ptr: [*]const u8, word_len: usize) ?[*]const u8 {
+    var w = types.JsonWriter.init(&json_buf);
+    w.writeStr("{\"parts\":[");
+    if (compound.split(word_ptr[0..word_len], dedictHas)) |s| {
+        for (s.slice(), 0..) |part, i| {
+            if (i > 0) w.writeByte(',');
+            w.writeByte('{');
+            w.writeKey("text");
+            w.writeJsonString(part.text);
+            w.writeByte(',');
+            w.writeKey("base");
+            w.writeJsonString(part.base());
+            w.writeByte(',');
+            w.writeKey("link");
+            w.writeJsonString(part.link());
+            var cap_buf: [compound.MAX_BYTES]u8 = undefined;
+            const hit = wiktdict.lookupDe(part.base()) orelse
+                if (compound.capitalizeUmlaut(part.base(), &cap_buf)) |cap| wiktdict.lookupDe(cap) else null;
+            if (hit) |h| {
+                w.writeByte(',');
+                w.writeKey("gloss");
+                w.writeJsonString(h.first_gloss);
+            }
+            w.writeByte('}');
+        }
+    }
+    w.writeStr("]}");
+    return makeLengthPrefixed(w.written());
+}
+
+/// Native only (Android): map a dictionary file by path and load it. The kind
+/// comes from the file's magic. Returns the kind (1 cedict, 2 decomp,
+/// 3 strokes, 4 endict, 5 dedict) or a negative error: -1 can't open,
+/// -2 empty, -3 mmap failed, -4 not a taijobi dictionary, -5 path too long.
+fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
+    var buf: [4096]u8 = undefined;
+    if (path_len >= buf.len) return -5;
+    @memcpy(buf[0..path_len], path_ptr[0..path_len]);
+    buf[path_len] = 0;
+    const m = native.mapFile(buf[0..path_len :0]) catch |err| return switch (err) {
+        error.OpenFailed => -1,
+        error.Empty => -2,
+        error.MapFailed => -3,
+        error.UnknownMagic => -4,
+    };
+    switch (m.kind) {
+        .cedict => cedict.load(m.data.ptr, m.data.len),
+        .decomp => decompose.load(m.data.ptr, m.data.len),
+        .strokes => strokes_mod.load(m.data.ptr, m.data.len),
+        .endict => wiktdict.loadEn(m.data.ptr, m.data.len),
+        .dedict => wiktdict.loadDe(m.data.ptr, m.data.len),
+    }
+    return @intFromEnum(m.kind);
+}
+
+comptime {
+    if (!is_wasm) @export(&hanzi_open_dict, .{ .name = "hanzi_open_dict" });
+}
+
 // Pull in tests from other modules
 test {
     _ = @import("types.zig");
@@ -920,4 +1006,7 @@ test {
     _ = @import("csv.zig");
     _ = @import("apkg.zig");
     _ = @import("crypto.zig");
+    _ = @import("segment.zig");
+    _ = @import("compound.zig");
+    _ = @import("native.zig");
 }

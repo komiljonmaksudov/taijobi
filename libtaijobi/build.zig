@@ -10,7 +10,9 @@ pub fn build(b: *std.Build) void {
 
     // Default target: wasm32-freestanding for the web build. Pass
     // `-Dtarget=aarch64-ios` or `-Dtarget=aarch64-ios-simulator` to produce
-    // the static library that the SwiftUI shell links against. Tests resolve
+    // the static library that the SwiftUI shell links against, or
+    // `-Dtarget=aarch64-linux-android` (via scripts/build-android.sh) for the
+    // shared library the Android app loads over JNI. Tests resolve
     // to the host architecture regardless of -Dtarget.
     const target = b.standardTargetOptions(.{
         .default_target = .{
@@ -101,6 +103,39 @@ pub fn build(b: *std.Build) void {
 
         // Install to zig-out/bin/ — use scripts/build-wasm.sh to copy to taijobi-web
         b.installArtifact(wasm_exe);
+    } else if (target.result.abi.isAndroid()) {
+        // --- Android shared library (aarch64-linux-android) ---
+        //
+        // scripts/build-android.sh writes a libc paths file for the NDK
+        // sysroot and passes it as -Dlibc. It goes on this artifact only: the
+        // global --libc flag also hits the build runner on Zig 0.17, which
+        // then looks for macOS libSystem inside the NDK (same as wimg).
+        // The JNI shim (taijobi-jni.so) is built by the script with `zig cc`.
+        const android_mod = b.createModule(.{
+            .root_source_file = b.path("src/root.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        });
+        const android_opts = b.addOptions();
+        android_opts.addOption(bool, "mcp", false);
+        android_mod.addOptions("build_options", android_opts);
+        android_mod.addCSourceFile(.{
+            .file = b.path("vendor/sqlite3.c"),
+            .flags = common_sqlite_flags,
+        });
+        android_mod.addIncludePath(b.path("vendor"));
+
+        const lib = b.addLibrary(.{
+            .name = "taijobi",
+            .linkage = .dynamic,
+            .root_module = android_mod,
+        });
+        if (b.option([]const u8, "libc", "libc paths file for the target (Android NDK)")) |libc| {
+            lib.setLibCFile(.{ .cwd_relative = libc });
+        }
+        b.installArtifact(lib);
+        b.installFile("include/libtaijobi.h", "include/libtaijobi.h");
     } else {
         // --- Apple native static library (iOS / iOS simulator / macOS) ---
         //
@@ -109,7 +144,7 @@ pub fn build(b: *std.Build) void {
         // unix backend and Zig links against the platform libc via the SDK
         // detected by `addAppleSdkPaths`.
         if (!target.result.os.tag.isDarwin()) {
-            @panic("Unsupported -Dtarget. Use the default (WASM) or aarch64-ios{,-simulator}.");
+            @panic("Unsupported -Dtarget. Use the default (WASM), aarch64-ios{,-simulator} or aarch64-linux-android.");
         }
 
         const native_mod = b.createModule(.{

@@ -351,6 +351,11 @@ get enriched from CEDICT. All words reviewable via FSRS.
 
 ---
 
+**7 — Android, "Gramophone for words" (from 2026-12-07):** Kotlin/Compose app reading
+  dictionaries and the word list from the Eigenheim folder; context (sentence + source)
+  on every word; Ask via Ollama on the Mac or Gemma 4 E2B on the phone; MCP local on
+  the Mac. Plan, file formats and order of work: `android.md`.
+
 ## Timeline
 
 | Phase | What | Estimate | Prerequisite |

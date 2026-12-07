@@ -85,6 +85,16 @@ const void *hanzi_search_cards(const void *query, size_t len, uint32_t limit);
    voice without duplicating the heuristic. */
 int32_t hanzi_detect_language(const void *text, size_t len);
 
+/* Phase 7 — split text into CEDICT words (JSON tokens covering the input) and
+   German compounds into dedict words. Both length-prefixed JSON. */
+const void *hanzi_split_sentence(const void *text, size_t len);
+const void *hanzi_split_compound(const void *word, size_t len);
+
+/* Native only (Android): mmap a dictionary file by path; kind from its magic.
+   Returns 1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict, or <0 on error
+   (-1 open, -2 empty, -3 mmap, -4 unknown magic, -5 path too long). */
+int32_t hanzi_open_dict(const void *path, size_t len);
+
 /* Sync — E2E-encrypted change log over HTTP (wimg-sync protocol) */
 const void *hanzi_get_changes(int64_t since_ts);
 int32_t     hanzi_apply_changes(const void *data, uint32_t len);

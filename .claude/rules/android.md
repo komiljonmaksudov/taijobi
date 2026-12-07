@@ -1,0 +1,115 @@
+# Android — "Gramophone for words" (Phase 7, from 2026-12-07)
+
+Design: `~/Desktop/Taijobi Design Files/Gramophone round 2026-12-07/`
+(design-export-round-2/). Android only this round; web and iOS stay as they are.
+
+## Decided (user, 2026-12-07)
+
+- Kotlin + Jetpack Compose + Material 3. No account, no server of its own.
+- Dictionaries in `/sdcard/Eigenheim/Dictionaries`, word list in
+  `/sdcard/Eigenheim/Taijobi`. Eigenheim syncs both to the Mac and server.
+- Context is the centre: every lookup and saved word keeps its sentence + source.
+- Ask: Ollama on the Mac by default, Gemma 4 E2B (LiteRT-LM) on the phone as
+  fallback. No API key, no cloud.
+- **Facts never come from a model.** Pinyin, meanings, examples, splits come
+  from the dictionaries + libtaijobi. The model only explains; its prompt gets
+  the dictionary entry and the user's sentence.
+- MCP runs locally on the Mac against the word list files. taijobi-sync-zig goes
+  (after the user's yes).
+- No login, streaks, drill, packs this round.
+- Defaults taken (user didn't object): MANAGE_EXTERNAL_STORAGE like Eigenheim
+  (F-Droid, see below); the Gemma model file lives in app storage, never in
+  `Eigenheim/`; StarDict before MDX.
+
+## Distribution: F-Droid (user, 2026-12-07)
+
+F-Droid builds from source on its own server, so from the start:
+
+- **No prebuilt binaries in git.** `jniLibs/*.so` are gitignored; the F-Droid
+  recipe runs `scripts/build-android.sh` (Zig fetched by version + sha256 in the
+  recipe's prebuild step, NDK via the recipe's `ndk:` field).
+- **FOSS dependencies only.** No Play Services, Firebase, or Google Maven
+  artifacts that wrap proprietary code. Check LiteRT-LM's license and what it
+  pulls in before adding it; the Gemma weights (Gemma Terms of Use) are
+  downloaded by the user at runtime, never bundled — expect an anti-feature
+  label for that.
+- **The repo needs an OSI license** (none yet; the user decides which).
+  sqlite3.c is public domain. Dictionary data isn't in the APK (it comes from
+  the Eigenheim folder), so CC BY-SA / LGPL data licenses don't bind the app.
+- MANAGE_EXTERNAL_STORAGE is fine on F-Droid (it's a Play Store policy).
+- Aim for reproducible builds (pinned Zig, NDK, Gradle, AGP; no timestamps),
+  so F-Droid can ship the APK signed with the user's own key.
+
+## How Kotlin calls libtaijobi
+
+wimg pattern: `scripts/build-android.sh` builds `libtaijobi.so` for
+`aarch64-linux-android` against the NDK sysroot (`-Dlibc=` libc file on the
+artifact only), then `zig cc` builds the JNI shim `taijobi-jni.so` from
+`taijobi-android/app/src/main/cpp/taijobi_jni.c`. No CMake. Both land in
+`jniLibs/arm64-v8a/`.
+
+- `object TaijobiJni { external fun … }` — every call returns a JSON string.
+- Dictionaries are **mmapped by path** (`hanzi_open_dict`), never copied
+  through the Java heap (endict is 141 MB). Kind is detected by magic
+  (`CEDI`, `DCMP`, `STRK`, `WKE3`, `WKD3`), not file name.
+- Exports share one global `json_buf` → all native calls on one thread.
+
+## Engine pieces new in Zig
+
+- `segment.zig` — Chinese sentence split, greedy longest match 4→3→2→1 against
+  CEDICT (was TS in the web `/read` route, deleted 2026-05-25).
+- `compound.zig` — German compound split into dedict words, with linking
+  elements (s, es, n, en, e). Fewest parts wins; parts ≥ 3 letters.
+- Umlaut variants for German queries (ae/oe/ue/ss → ä/ö/ü/ß; bare a/o/u ≤ 16
+  exact-match variants).
+
+## Word list format
+
+`Eigenheim/Taijobi/words/<device>-<8 hex>.jsonl`, one file per device (id made
+on first start), append-only, one change per line:
+
+```jsonl
+{"k":"w","id":"zh:画蛇添足","t":1765100000000,"set":{"word":"画蛇添足","lang":"zh"}}
+{"k":"s","id":"01JEX4…","t":1765100000000,"set":{"w":"zh:画蛇添足","sentence":"…","at":[9,4],"src":{"kind":"file","name":"chengyu-reader.pdf","page":4}}}
+{"k":"w","id":"zh:画蛇添足","t":1765200000000,"set":{"deleted":true}}
+```
+
+- `w` = word, id `lang:word` (two devices saving 了 → one word).
+  `s` = sighting (sentence, position, source `file|web|app`); "found in 5
+  places" = sighting count; "source gone" is checked at display time.
+- Facts are not stored; they come from the dictionaries when shown.
+- Merge (Zig, shared by app and Mac MCP): per field, version `(t, device id)`,
+  higher wins. On write `t = max(now, highest t seen + 1)`. A last line without
+  `\n` is skipped until complete. Unknown fields kept. Delete is a field.
+
+## Dictionary scan
+
+Zig, tested on a fixture folder. Groups StarDict sets by `.ifo` basename and
+taijobi `.bin` files by magic. States: `ok`, `new`, `unreadable`, `missing`.
+On/off and "seen" are per-device app preferences, not in the synced folder.
+
+## Ask
+
+- Mac: phone → Ollama on the LAN (`http://<mac>:11434`, `OLLAMA_HOST=0.0.0.0`).
+  Mac address entered once in Settings. Ollama has no auth (anyone on the
+  Wi-Fi can use it) — accepted for v1.
+- Phone: Gemma 4 E2B, only after "Short answer from this phone".
+- "Ask when the Mac is back": queued; WorkManager (≥ 15 min) + notification.
+- Settings design's "API key · [PROVIDER]" row becomes "This phone · Gemma 4 E2B".
+
+## MCP on the Mac
+
+`taijobi-mcp`, native Zig over stdio (Claude Desktop speaks stdio, so no
+`mcp-remote`). Reads `~/Eigenheim/Dictionaries` + `words/*.jsonl`, writes its
+own `mac-<id>.jsonl`. Tools: `lookup_word`, `split_sentence`, `search_words`,
+`get_word`, `add_word`, `remove_word`.
+
+## Order
+
+1. Plan ✅ 2. libtaijobi for Android + smoke test (画蛇添足, a German compound)
+3. App shell (Search, Word list, Settings sheet) 4. Entry + character page
+5. PROCESS_TEXT + share sheet 6. Ask (Mac, then phone) 7. MCP on the Mac
+8. Remove taijobi-sync-zig (ask first; also ends web/iOS sync).
+
+Installs on the user's phone: ask first, batch them. Smoke tests run on the
+emulator (`Medium_Phone_API_37.0`).

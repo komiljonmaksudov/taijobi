@@ -159,3 +159,4 @@ Split into `.claude/rules/` for context efficiency:
 - `phases.md` — all phase details (0-6), goals, tasks, success criteria
 - `data-sources.md` — content pack sources, licenses, wimg copy table
 - `decisions.md` — decision log (taijobi lessons, open questions, timeline)
+- `android.md` — Phase 7 Android app: plan, word list + dictionary file formats, JNI build

@@ -63,3 +63,7 @@ docs/taijobi-full.md
 
 # Native sync server local dev database
 taijobi-sync-zig/dev-sync.db*
+
+# Android build output (F-Droid builds from source: never commit .so files)
+libtaijobi/build-android/
+taijobi-android/app/src/main/jniLibs/
