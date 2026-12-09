@@ -5,10 +5,8 @@
     <!-- /sdcard/Eigenheim: dictionaries in, word list in and out (same as Eigenheim). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
-    <!-- Ask: Ollama on the user's Mac, on the LAN. Nothing else goes online. -->
+    <!-- Downloading the built-in dictionaries from taijobi.com. Nothing else goes online. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- "Ask when the Mac is back": the answer arrives as a notification. -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -17,7 +15,6 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
-        android:networkSecurityConfig="@xml/network"
         android:theme="@style/Theme.Taijobi">
 
         <activity

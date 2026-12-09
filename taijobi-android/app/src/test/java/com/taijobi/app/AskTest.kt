@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Facts come from the dictionary; the model only explains them. */
+/** Facts come from the dictionary; the chat model only explains them. */
 class AskTest {
     private val idiom = Entry(
         "画蛇添足", "zh",
@@ -18,7 +18,7 @@ class AskTest {
     private val sentence = "否则就是画蛇添足，反而会削弱文章的说服力。"
 
     @Test fun `the prompt carries every fact and the sentence`() {
-        val p = Prompt.system(idiom, sentence, "chengyu-reader.pdf · page 4", short = false)
+        val p = Prompt.text(idiom, sentence, "chengyu-reader.pdf · page 4", null)
         assertTrue("huà shé tiān zú" in p)
         assertTrue("lit. draw legs on a snake (idiom)" in p)
         assertTrue("fig. to ruin the effect by adding sth superfluous" in p)
@@ -28,14 +28,14 @@ class AskTest {
     }
 
     @Test fun `the model is told not to supply facts of its own`() {
-        val p = Prompt.system(idiom, sentence, null, short = true)
-        assertTrue("Do not give your own pronunciation, readings, meanings, word splits or example sentences" in p)
-        assertTrue("not generated" in p)
-        assertTrue("two sentences" in p)
+        val p = Prompt.text(idiom, sentence, null, "Formal or casual?")
+        assertTrue("Don't give your own pronunciation, meanings, word splits or example sentences" in p)
+        assertTrue("source of truth" in p)
+        assertTrue(p.endsWith("My question: Formal or casual?"))
     }
 
     @Test fun `no sentence, no sentence section`() {
-        assertFalse("found in" in Prompt.system(idiom, null, null, short = false))
+        assertFalse("found it in" in Prompt.text(idiom, null, null, null))
     }
 
     @Test fun `compound parts come from the dictionary split`() {
@@ -51,9 +51,12 @@ class AskTest {
         assertEquals("How is 画蛇添足 used?", Prompt.question(idiom, " ", false))
     }
 
-    @Test fun `ollama addresses`() {
-        assertEquals("http://mac.local:11434", Ollama.base("mac.local"))
-        assertEquals("http://192.168.1.20:8080", Ollama.base("192.168.1.20:8080"))
-        assertEquals("https://x.example", Ollama.base("https://x.example"))
+    @Test fun `chat links carry the whole prompt, spaces and Chinese encoded`() {
+        val p = Prompt.text(idiom, sentence, null, null)
+        val url = Ask.claudeUrl(p)
+        assertTrue(url.startsWith("https://claude.ai/new?q="))
+        assertFalse(" " in url)
+        assertEquals(p, java.net.URLDecoder.decode(url.substringAfter("?q="), "UTF-8"))
+        assertTrue(Ask.chatGptUrl(p).startsWith("https://chatgpt.com/?q="))
     }
 }

@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.taijobi.app.ui.AskScreen
 import com.taijobi.app.ui.CharacterScreen
 import com.taijobi.app.ui.Context
 import com.taijobi.app.ui.EntryScreen
@@ -40,9 +39,8 @@ import com.taijobi.app.ui.WordListScreen
 import org.json.JSONObject
 
 sealed interface Screen {
-    data class Entry(val word: String, val lang: String?, val ctx: Context?, val ask: Boolean = false) : Screen
+    data class Entry(val word: String, val lang: String?, val ctx: Context?) : Screen
     data class Character(val ch: String) : Screen
-    data class Ask(val entry: com.taijobi.app.Entry, val ctx: Context?, val question: String?) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,12 +63,12 @@ class MainActivity : ComponentActivity() {
         Boot.start(this)
     }
 
-    /** From the lookup sheet ("Open in taijobi", "Ask") or a notification. */
+    /** From the lookup sheet ("Open in taijobi"). */
     private fun open(i: Intent) {
         val word = i.getStringExtra("word") ?: return
         val ctx = intentContext(i)
         stack.clear()
-        stack += Screen.Entry(word, i.getStringExtra("lang"), ctx, ask = i.getBooleanExtra("ask", false))
+        stack += Screen.Entry(word, i.getStringExtra("lang"), ctx)
     }
 
     @Composable
@@ -84,12 +82,10 @@ class MainActivity : ComponentActivity() {
         var focusSearch by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
             when (val top = stack.lastOrNull()) {
-                is Screen.Entry -> EntryScreen(top.word, top.lang, top.ctx, top.ask, onBack = { stack.removeAt(stack.lastIndex) },
-                    onCharacter = { push(Screen.Character(it)) },
-                    onAsk = { e, q -> stack[stack.lastIndex] = top.copy(ask = false); push(Screen.Ask(e, top.ctx, q)) })
+                is Screen.Entry -> EntryScreen(top.word, top.lang, top.ctx, onBack = { stack.removeAt(stack.lastIndex) },
+                    onCharacter = { push(Screen.Character(it)) })
                 is Screen.Character -> CharacterScreen(top.ch, onBack = { stack.removeAt(stack.lastIndex) }, onCharacter = { push(Screen.Character(it)) },
                     onWord = { w -> push(Screen.Entry(w.word, w.lang, w.sightings.firstOrNull()?.let { Context(it.sentence, it.at, it.source) })) })
-                is Screen.Ask -> AskScreen(top.entry, top.ctx, top.question, onBack = { stack.removeAt(stack.lastIndex) })
                 null -> if (tab == 0) {
                     SearchScreen(focusSearch, onOpen = { w, l, c -> push(Screen.Entry(w, l, c)) },
                         onWordList = { tab = 1 }, onSettings = { settings = true })

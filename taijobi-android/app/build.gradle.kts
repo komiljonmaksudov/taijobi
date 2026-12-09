@@ -24,13 +24,6 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    // full: with the phone model (LiteRT-LM, prebuilt native code from Google Maven).
-    // fdroid: without it, for F-Droid's build-from-source rule; Ask uses the Mac only.
-    flavorDimensions += "ask"
-    productFlavors {
-        create("full") { dimension = "ask" }
-        create("fdroid") { dimension = "ask" }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -48,8 +41,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.activity.compose)
-    implementation(libs.work.runtime.ktx)
-    "fullImplementation"(libs.litertlm)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20250517")
 }

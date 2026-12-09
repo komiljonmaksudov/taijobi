@@ -71,10 +71,8 @@ fun EntryScreen(
     word: String,
     lang: String?,
     context: Context?,
-    autoAsk: Boolean,
     onBack: () -> Unit,
     onCharacter: (String) -> Unit,
-    onAsk: (Entry, String?) -> Unit,
 ) {
     val ctx = LocalContext.current
     var entry by remember(word, lang) { mutableStateOf<Entry?>(null) }
@@ -85,7 +83,6 @@ fun EntryScreen(
             Lookup.entry(word, lang).also { if (it.lang == "zh") tiles = tiles(it) }
         }
         entry = e
-        if (autoAsk) onAsk(e, null)
     }
     val e = entry
     val saved = e != null && WordList.find(e.lang, e.word) != null
@@ -130,7 +127,7 @@ fun EntryScreen(
             }
 
             if (e != null && e.parts.size > 1) Parts(e)
-            if (e != null) Suggestions(e, context != null) { onAsk(e, it) }
+            if (e != null) Suggestions(e, context)
 
             if (tiles.isNotEmpty()) {
                 Label("Characters · tap for stroke order", Modifier.padding(top = 12.dp))
@@ -154,7 +151,7 @@ fun EntryScreen(
                     else WordList.save(e.word, e.lang, context?.sentence, context?.at, context?.source)
                 }
             }
-            if (e != null) BarAction("Ask", Icons.AutoMirrored.Outlined.Chat) { onAsk(e, null) }
+            if (e != null) AskMenu(e, context) { open -> BarAction("Ask", Icons.AutoMirrored.Outlined.Chat, open) }
         }
     }
 }
@@ -246,16 +243,18 @@ private fun Parts(e: Entry) {
     Grey("Wiktionary Deutsch · each part's first meaning", MaterialTheme.typography.labelMedium, Modifier.padding(top = 4.dp))
 }
 
-/** Fixed questions: the model only explains, so the suggestions come from us, not from it. */
+/** Ready questions, each opening the Ask menu (copy, ChatGPT, Claude) with that question. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Suggestions(e: Entry, hasSentence: Boolean, onPick: (String) -> Unit) {
-    val qs = suggestions(e, hasSentence)
-    Label("Ask", Modifier.padding(top = 20.dp))
+private fun Suggestions(e: Entry, context: Context?) {
+    val qs = suggestions(e, context != null)
+    Label("Ask a chat model", Modifier.padding(top = 20.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         qs.forEach { q ->
-            OutlinedButton(onClick = { onPick(q) }, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                Text(q, fontWeight = FontWeight.Normal)
+            AskMenu(e, context, q) { open ->
+                OutlinedButton(onClick = open, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Text(q, fontWeight = FontWeight.Normal)
+                }
             }
         }
     }

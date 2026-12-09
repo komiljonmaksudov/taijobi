@@ -1,0 +1,28 @@
+# To do
+
+## Local model test on the Poco (when on Wi-Fi)
+
+Needs ~4.5 GB of model downloads to the phone; delete them afterwards.
+
+- Build llama.cpp (`llama-cli`, `llama-bench`) for Android arm64 with the NDK, push to
+  `/data/local/tmp` and run over adb, so nothing gets installed as an app.
+- Models (GGUF Q4_K_M): Gemma 4 E2B, Qwen3.5-2B, Qwen3.5-0.8B. Also E2B on the GPU
+  backend in AI Edge Gallery, for comparison.
+- The 4 questions from the 2026-12-07 test (了 vs 过, the Rindfleisch… compound,
+  画蛇添足, Perfekt vs Präteritum), each prompt carrying the dictionary entry and
+  "don't give pinyin, splits or examples; at most 3 sentences; answer in German".
+  Output capped at ~120 tokens.
+- Record per model: load time, prompt tokens and prefill tok/s, time to first token,
+  output tokens and decode tok/s, total s, invented facts (yes/no), nuance right
+  (yes/no), `dumpsys battery` temperature after 10 questions in a row, decode tok/s on
+  question 10 vs question 1.
+- Goal: under 5 s per answer, no invented facts.
+
+## Our own small model (after the test)
+
+Fine-tune the winner from the test (LoRA, Unsloth, GGUF export) on 1–3k
+taijobi-shaped examples: (entry, sentence, question) → short grounded answer,
+written by a big model and checked by hand. Teaches length and format, not facts.
+Compare against the plain model on the same 4 questions + 20 new ones.
+Examples of people doing this: AnthonyFC/langlm-gguf (EuroLLM-1.7B, de/es),
+shawnwen-er/english-reader-grammar-1.5b-gguf (Qwen2.5-1.5B LoRA).

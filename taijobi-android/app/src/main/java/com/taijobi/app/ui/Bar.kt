@@ -46,7 +46,7 @@ private val BarGap = 12.dp
 fun barPadding(): PaddingValues =
     PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + BarHeight + BarGap + 24.dp)
 
-/** The pill itself, for a screen that lays it out in a column (Ask). */
+/** The pill itself. */
 @Composable
 fun BarSurface(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Surface(

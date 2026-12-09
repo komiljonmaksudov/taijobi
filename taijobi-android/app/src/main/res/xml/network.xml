@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Ollama on the Mac speaks plain HTTP on the LAN, and its address is
-     entered by the user, so no static domain list can name it. -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>

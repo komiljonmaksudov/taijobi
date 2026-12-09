@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.taijobi.app.ui.AskMenu
 import com.taijobi.app.ui.Context
 import com.taijobi.app.ui.Grey
 import com.taijobi.app.ui.Label
@@ -139,13 +141,17 @@ class LookupActivity : ComponentActivity() {
                             Spacer(Modifier.width(8.dp))
                             Text(if (saved) "Saved" else "Save")
                         }
-                        Button(onClick = { openApp(e, ctx, ask = true) }, modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.AutoMirrored.Outlined.Chat, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Ask")
+                        Box(Modifier.weight(1f)) {
+                            AskMenu(e, ctx) { open ->
+                                Button(onClick = open, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                                    Icon(Icons.AutoMirrored.Outlined.Chat, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Ask")
+                                }
+                            }
                         }
                     }
-                    TextButton(onClick = { openApp(e, ctx, ask = false) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    TextButton(onClick = { openApp(e, ctx) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Open in taijobi")
                     }
                 } else if (single && Boot.ready) {
@@ -156,11 +162,11 @@ class LookupActivity : ComponentActivity() {
         }
     }
 
-    private fun openApp(e: Entry, c: Context?, ask: Boolean) {
+    private fun openApp(e: Entry, c: Context?) {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("word", e.word).putExtra("lang", e.lang).putExtra("ask", ask)
+                .putExtra("word", e.word).putExtra("lang", e.lang)
                 .putContext(c),
         )
         finish()

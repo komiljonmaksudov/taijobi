@@ -38,15 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.taijobi.app.AskSettings
 import com.taijobi.app.DictInfo
 import com.taijobi.app.DictKind
 import com.taijobi.app.DictScan
 import com.taijobi.app.Downloads
 import com.taijobi.app.DictState
 import com.taijobi.app.Dictionaries
-import com.taijobi.app.Ollama
-import com.taijobi.app.PhoneModel
 import com.taijobi.app.WordList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,9 +83,6 @@ fun SettingsSheet(onDismiss: () -> Unit, onReload: () -> Unit) {
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-
-            AskSection()
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
             Label("Word list")
@@ -142,74 +136,3 @@ private fun DictRow(r: DictInfo, onToggle: (Boolean) -> Unit) {
     }
 }
 
-@Composable
-private fun AskSection() {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var phoneFirst by remember { mutableStateOf(AskSettings.phoneFirst(ctx)) }
-    var url by remember { mutableStateOf(AskSettings.macUrl(ctx)) }
-    var model by remember { mutableStateOf(AskSettings.macModel(ctx)) }
-    var status by remember { mutableStateOf("") }
-    var phoneReady by remember { mutableStateOf(PhoneModel.available(ctx)) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            status = "Copying the model…"
-            withContext(Dispatchers.IO) {
-                val f = PhoneModel.file(ctx)
-                f.parentFile?.mkdirs()
-                ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }
-            }
-            phoneReady = PhoneModel.available(ctx)
-            status = if (phoneReady) "" else "That file couldn't be copied."
-        }
-    }
-
-    Label("Ask · answers come from")
-    Row(Modifier.fillMaxWidth().clickable { phoneFirst = false; AskSettings.set(ctx, phoneFirst = false) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = !phoneFirst, onClick = null)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("Ollama on your Mac", style = MaterialTheme.typography.titleMedium)
-            Grey("Private. Needs the Mac to be on, on the same Wi-Fi.", MaterialTheme.typography.bodyMedium)
-        }
-    }
-    OutlinedTextField(
-        value = url, onValueChange = { url = it; AskSettings.set(ctx, mac = it) },
-        label = { Text("Mac address") }, placeholder = { Text("my-mac.local or 192.168.1.20") },
-        singleLine = true, modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 4.dp),
-    )
-    Row(Modifier.padding(start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = {
-            scope.launch {
-                status = "Asking the Mac…"
-                val models = Ollama.models(url)
-                status = when {
-                    models == null -> "No answer from ${Ollama.base(url)}. On the Mac: OLLAMA_HOST=0.0.0.0 ollama serve"
-                    models.isEmpty() -> "Ollama answers but has no model (ollama pull …)."
-                    else -> {
-                        if (model !in models) { model = models.first(); AskSettings.set(ctx, model = model) }
-                        "Reachable · models: ${models.joinToString(", ")}"
-                    }
-                }
-            }
-        }) { Text("Test") }
-        if (model.isNotEmpty()) Grey("Model: $model")
-    }
-    if (status.isNotEmpty()) Grey(status, MaterialTheme.typography.bodyMedium, Modifier.padding(start = 36.dp))
-
-    if (PhoneModel.SUPPORTED) {
-        Row(Modifier.fillMaxWidth().clickable { phoneFirst = true; AskSettings.set(ctx, phoneFirst = true) }.padding(vertical = 6.dp, ), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = phoneFirst, onClick = null)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("This phone · ${PhoneModel.NAME}", style = MaterialTheme.typography.titleMedium)
-                Grey("Short answers, slower. Nothing leaves the phone. Also the fallback when the Mac is off.", MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Row(Modifier.padding(start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Grey(if (phoneReady) "Model file ready." else "No model file yet.", modifier = Modifier.weight(1f))
-            TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(if (phoneReady) "Replace" else "Choose .litertlm file") }
-        }
-    }
-}

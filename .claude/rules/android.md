@@ -120,7 +120,9 @@ work good"). Instead an entry and a sentence get an "Ask" menu: Copy prompt,
 Open in ChatGPT, Open in Claude. The prompt (`Prompt` in `Ask.kt`, the part
 worth keeping) carries the word, the dictionary entry, the sentence and its
 source. Ollama, Gemma/LiteRT-LM, the `full`/`fdroid` flavors and the WorkManager
-queue leave with the chat. The new look comes from the design round in
+queue left with the chat (2026-12-09; one build again, no cleartext HTTP, no
+notification permission). Links: `chatgpt.com/?q=` and `claude.ai/new?q=`.
+An offline model may come back as one more menu line; see `todo.md`. The new look comes from the design round in
 `~/Desktop/Taijobi Design Files/App round 2026-12-07/`. What follows is the old plan.
 
 
@@ -149,7 +151,7 @@ own `mac-<id>.jsonl`. Tools: `lookup_word`, `split_sentence`, `search_words`,
 
 1. Plan ✅ 2. libtaijobi for Android + smoke test (画蛇添足, a German compound)
 3. App shell (Search, Word list, Settings sheet) 4. Entry + character page
-5. PROCESS_TEXT + share sheet 6. Ask (Mac, then phone) 7. MCP on the Mac
+5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac
 8. Remove taijobi-sync-zig (ask first; also ends web/iOS sync).
 
 Installs on the user's phone: ask first, batch them. Smoke tests run on the
