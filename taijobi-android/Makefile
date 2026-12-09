@@ -10,10 +10,10 @@ native:
 	../scripts/build-android.sh
 
 build: native
-	./gradlew assembleFullDebug
+	./gradlew assembleDebug
 
 test:
-	./gradlew :app:testFullDebugUnitTest
+	./gradlew :app:testDebugUnitTest
 
 # Asks no questions: run it only on the emulator, or after the user said yes.
 install: build
