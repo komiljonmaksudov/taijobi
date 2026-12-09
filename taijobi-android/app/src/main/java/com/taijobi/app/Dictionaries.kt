@@ -12,7 +12,30 @@ import java.io.File
 object Folder {
     var root: File = File(Environment.getExternalStorageDirectory(), "Eigenheim")
     val dictionaries get() = File(root, "Dictionaries")
-    val words get() = File(root, "Taijobi/words")
+    /** taijobi's own folder, where Eigenheim keeps app files (its docs/apps-folder.md). */
+    val app get() = File(root, APP)
+    val words get() = File(app, "words")
+
+    const val APP = "Apps/taijobi"
+    /** Where the word list lived until 2026-12-09. */
+    const val OLD = "Taijobi"
+
+    /**
+     * Moves the old folder (Eigenheim/Taijobi) to Apps/taijobi in one rename,
+     * so Eigenheim syncs one move and the files keep their dates. Does nothing
+     * when there is no old folder or the new one is already there (another
+     * device moved it; Eigenheim brings that move here). Returns what it did.
+     */
+    fun moveOld(root: File = this.root): Moved {
+        val old = File(root, OLD)
+        val new = File(root, APP)
+        if (!old.isDirectory) return Moved.NOTHING
+        if (new.exists()) return Moved.BOTH
+        new.parentFile?.mkdirs()
+        return if (old.renameTo(new)) Moved.MOVED else Moved.FAILED
+    }
+
+    enum class Moved { NOTHING, MOVED, BOTH, FAILED }
 }
 
 enum class DictKind(val native: Int, val title: String, val about: String) {

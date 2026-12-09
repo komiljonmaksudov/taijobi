@@ -44,6 +44,7 @@ import com.taijobi.app.DictScan
 import com.taijobi.app.Downloads
 import com.taijobi.app.DictState
 import com.taijobi.app.Dictionaries
+import com.taijobi.app.Folder
 import com.taijobi.app.WordList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +87,13 @@ fun SettingsSheet(onDismiss: () -> Unit, onReload: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
             Label("Word list")
-            Text("Eigenheim/Taijobi/words", style = MaterialTheme.typography.bodyLarge)
+            Text("Eigenheim/Apps/taijobi/words", style = MaterialTheme.typography.bodyLarge)
+            when (WordList.folderMove) {
+                Folder.Moved.MOVED -> Grey("Moved here from Eigenheim/Taijobi.", MaterialTheme.typography.bodyMedium)
+                Folder.Moved.BOTH -> Grey("An old Eigenheim/Taijobi folder is still there; this app reads only Apps/taijobi.", MaterialTheme.typography.bodyMedium)
+                Folder.Moved.FAILED -> Grey("Eigenheim/Taijobi couldn't be moved to Apps/taijobi.", MaterialTheme.typography.bodyMedium)
+                Folder.Moved.NOTHING -> {}
+            }
             Grey("One note per word, readable in Obsidian. Eigenheim syncs them; this phone writes as ${WordList.device}.", MaterialTheme.typography.bodyMedium)
             WordList.moved?.let { Grey(it, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp)) }
             if (WordList.skipped.isNotEmpty()) Grey("${WordList.skipped.size} notes couldn't be read: ${WordList.skipped.take(3).joinToString()}", MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp))

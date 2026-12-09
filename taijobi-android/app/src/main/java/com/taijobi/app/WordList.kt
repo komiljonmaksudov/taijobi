@@ -18,11 +18,11 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * The word list: one Markdown note per word in Eigenheim/Taijobi/words/<lang>/<Word>.md,
+ * The word list: one Markdown note per word in Eigenheim/Apps/taijobi/words/<lang>/<Word>.md,
  * read and written by libtaijobi (notes.zig), readable in Obsidian. A note is
  * rewritten whole (temp file, then rename); a conflict copy Eigenheim makes is
  * folded back into its note. The old JSONL files are moved to notes once and
- * kept in Taijobi/archive. Format: .claude/rules/android.md › "Word notes".
+ * kept in Apps/taijobi/archive. Format: .claude/rules/android.md › "Word notes".
  */
 object WordList {
     var words by mutableStateOf<List<Word>>(emptyList())
@@ -41,6 +41,10 @@ object WordList {
     private var migrated = false
 
     private val root get() = Folder.words
+    private var folderChecked = false
+    /** What the one-time move of Eigenheim/Taijobi to Apps/taijobi did at this start. */
+    var folderMove by mutableStateOf(Folder.Moved.NOTHING)
+        private set
 
     fun init(context: Context) {
         device = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
@@ -50,6 +54,10 @@ object WordList {
     /** Read all notes (and move an old JSONL list first). Call off the main thread. */
     @Synchronized
     fun reload() {
+        if (!folderChecked) {
+            folderChecked = true
+            folderMove = Folder.moveOld()
+        }
         migrate()
         if (fill(read())) read()
     }
@@ -184,7 +192,7 @@ object WordList {
      * The JSONL list (words/<device>.jsonl) becomes notes once. Each word is
      * saved into its note (places already there are not added again), then
      * the counts are checked: only when every word's note has all its places
-     * are the JSONL files moved to Taijobi/archive. Otherwise they stay and
+     * are the JSONL files moved to Apps/taijobi/archive. Otherwise they stay and
      * the move runs again at the next start (once per start).
      */
     private fun migrate() {

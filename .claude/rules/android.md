@@ -6,7 +6,8 @@ Design: `~/Desktop/Taijobi Design Files/Gramophone round 2026-12-07/`
 ## Decided (user, 2026-12-07)
 
 - Kotlin + Jetpack Compose + Material 3. No account, no server of its own.
-- Word list in `/sdcard/Eigenheim/Taijobi` (your data, Eigenheim syncs it).
+- Word list in `/sdcard/Eigenheim/Apps/taijobi` (your data, Eigenheim syncs it;
+  `Eigenheim/Taijobi` until 2026-12-09, see "Word notes").
   **Built-in dictionaries live in the app** (`filesDir/dictionaries`,
   downloaded from `taijobi.com/data/*.bin`), never in Eigenheim: they are the
   same for everyone, so syncing them costs space and protects nothing (user,
@@ -72,7 +73,11 @@ artifact only), then `zig cc` builds the JNI shim `taijobi-jni.so` from
 
 One Markdown note per word, for Obsidian and the Eigenheim folder conventions
 (`~/Desktop/kj/eigenheim/docs/folder-conventions.md`):
-`Eigenheim/Taijobi/words/<lang>/<Word>.md` (`de/Herz.md`, `zh/画蛇添足.md`).
+`Eigenheim/Apps/taijobi/words/<lang>/<Word>.md` (`de/Herz.md`, `zh/画蛇添足.md`).
+Apps keep their files in `Apps/<app>/` (Eigenheim decision 2026-12-09, its
+`docs/apps-folder.md`); the app and the MCP move an old `Eigenheim/Taijobi`
+there in one rename at start (`Folder.moveOld`, `main.zig` `moveOld`) and
+leave both alone when both exist. `README.md` in the folder explains the format.
 Parse, render, merge and migration are in `libtaijobi/src/notes.zig`, shared
 by the app and the Mac MCP.
 
@@ -117,7 +122,7 @@ found:
   dictionary is there (a finished download reloads the list); `changed` stays.
 - Migration: `words/*.jsonl` are turned into notes once per start (reading
   and meaning from the dictionaries), checked (every note has all its
-  places), then moved to `Taijobi/archive/` (a name already there gets " 2").
+  places), then moved to `Apps/taijobi/archive/` (a name already there gets " 2").
 
 ## Dictionary downloads
 

@@ -69,7 +69,7 @@ def front(path):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    home, words = os.path.join(tmp, "home"), os.path.join(tmp, "Taijobi", "words")
+    home, words = os.path.join(tmp, "home"), os.path.join(tmp, "Apps", "taijobi", "words")
     os.makedirs(os.path.join(words, "de"))
     # Another device's note, its conflict copy, and a temp file to ignore.
     with open(os.path.join(words, "de", "Herz.md"), "w") as f:
@@ -133,7 +133,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 with tempfile.TemporaryDirectory() as tmp:
     # The old JSONL list becomes notes once, and the JSONL goes to archive/.
-    home, words = os.path.join(tmp, "home"), os.path.join(tmp, "Taijobi", "words")
+    home, words = os.path.join(tmp, "home"), os.path.join(tmp, "Apps", "taijobi", "words")
     os.makedirs(words)
     with open(os.path.join(words, "poco-1234abcd.jsonl"), "w") as f:
         f.write('{"k":"w","id":"de:herz","t":1000,"set":{"word":"Herz","lang":"de"}}\n')
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run(home, words, [call(1, "search_words", {})])
     listed = json.loads(text(r[1]))
     check(listed["total"] == 2, f"migrated words: {listed}")
-    check(sorted(os.listdir(os.path.join(tmp, "Taijobi", "archive"))) == ["poco-1234abcd.jsonl"], "JSONL moved to archive/")
+    check(sorted(os.listdir(os.path.join(tmp, "Apps", "taijobi", "archive"))) == ["poco-1234abcd.jsonl"], "JSONL moved to archive/")
     check(sorted(os.listdir(words)) == ["de", "zh"], f"words/: {os.listdir(words)}")
     check("lang: zh-Hans\n" in front(os.path.join(words, "zh", "了.md")), "zh becomes zh-Hans")
     check("source: \"[[Der Steppenwolf#page=34]]\"" in open(os.path.join(words, "de", "Herz.md")).read(), "the place survives")
@@ -153,7 +153,31 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write('{"k":"w","id":"de:tisch","t":2000,"set":{"word":"Tisch","lang":"de"}}\n')
     r = run(home, words, [call(1, "search_words", {})])
     check(json.loads(text(r[1]))["total"] == 3, "the later file's word is added")
-    check(sorted(os.listdir(os.path.join(tmp, "Taijobi", "archive"))) == ["poco-1234abcd 2.jsonl", "poco-1234abcd.jsonl"], f"archive: {os.listdir(os.path.join(tmp, 'Taijobi', 'archive'))}")
+    check(sorted(os.listdir(os.path.join(tmp, "Apps", "taijobi", "archive"))) == ["poco-1234abcd 2.jsonl", "poco-1234abcd.jsonl"], f"archive: {os.listdir(os.path.join(tmp, 'Apps', 'taijobi', 'archive'))}")
+
+with tempfile.TemporaryDirectory() as tmp:
+    # The folder before 2026-12-09, Eigenheim/Taijobi, moves to Apps/taijobi in one rename.
+    eig = os.path.join(tmp, "Eigenheim")
+    os.makedirs(os.path.join(eig, "Taijobi", "words", "de"))
+    note = os.path.join(eig, "Taijobi", "words", "de", "Herz.md")
+    with open(note, "w") as f:
+        f.write(HERZ)
+    os.utime(note, (1765100000, 1765100000))
+    with open(os.path.join(eig, "Taijobi", "README.md"), "w") as f:
+        f.write("# Taijobi\n")
+    env = dict(os.environ, TAIJOBI_HOME=os.path.join(tmp, "home"), EIGENHEIM=eig, TAIJOBI_DICTS=os.path.join(tmp, "none"))
+    env.pop("TAIJOBI_WORDS", None)
+    msg = json.dumps(call(1, "search_words", {})) + "\n"
+    proc = subprocess.run([exe], input=msg, capture_output=True, text=True, env=env, timeout=30)
+    moved = os.path.join(eig, "Apps", "taijobi", "words", "de", "Herz.md")
+    check(not os.path.exists(os.path.join(eig, "Taijobi")) and os.path.isfile(moved), f"old folder moved: {os.listdir(eig)}")
+    check(int(os.path.getmtime(moved)) == 1765100000, "the move keeps the file's date")
+    check(os.path.isfile(os.path.join(eig, "Apps", "taijobi", "README.md")), "README moved along")
+    check(json.loads(text(json.loads(proc.stdout.splitlines()[0])))["total"] == 1, "reads the moved notes")
+    # Both there (another device moved it, and an old app wrote again): read only Apps/taijobi, touch neither.
+    os.makedirs(os.path.join(eig, "Taijobi", "words"))
+    subprocess.run([exe], input=msg, capture_output=True, text=True, env=env, timeout=30)
+    check(os.path.isdir(os.path.join(eig, "Taijobi", "words")) and os.path.isfile(moved), "both folders left alone")
 
 for f in failures:
     print("FAIL:", f)

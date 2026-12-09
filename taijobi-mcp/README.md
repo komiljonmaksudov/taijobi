@@ -7,9 +7,10 @@ It reads the same files as the Android app:
 
 | What | Where | Change with |
 |---|---|---|
-| Word list | `~/Eigenheim/Taijobi/words/<lang>/<Word>.md` | `TAIJOBI_WORDS` |
+| Word list | `~/Eigenheim/Apps/taijobi/words/<lang>/<Word>.md` | `TAIJOBI_WORDS` |
 | Built-in dictionaries | `~/Library/Application Support/taijobi/dictionaries/*.bin` | `TAIJOBI_DICTS` (`:`-separated) |
 | Your own `.bin` dictionaries | `~/Eigenheim/Dictionaries/` | `TAIJOBI_DICTS` |
+| The Eigenheim folder | `~/Eigenheim` | `EIGENHEIM` |
 | This Mac's device id | `~/Library/Application Support/taijobi/device` | `TAIJOBI_HOME` |
 
 Each saved word is one Markdown note, the same notes the Android app writes
@@ -20,7 +21,12 @@ copies (`Herz (conflict from Poco, 2026-12-10).md`) are merged into the note
 and deleted on the next read.
 
 An old JSONL word list (`words/*.jsonl`) is turned into notes on the first
-read; once every note is checked, the JSONL files move to `Taijobi/archive/`.
+read; once every note is checked, the JSONL files move to `Apps/taijobi/archive/`.
+
+Eigenheim keeps app files in `Apps/<app>/`. A taijobi folder from before
+2026-12-09 at `~/Eigenheim/Taijobi` is moved to `Apps/taijobi` at start, in one
+rename (so Eigenheim syncs one move and the files keep their dates), unless
+`TAIJOBI_WORDS` is set.
 
 ## Build and set up
 

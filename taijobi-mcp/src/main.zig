@@ -2,9 +2,13 @@
 //! MCP client) over stdio. MCP 2026-07-28 only: stateless, every request
 //! carries its version in `_meta`; no initialize handshake.
 //!
-//!   ~/Eigenheim/Taijobi/words/<lang>/<Word>.md     word notes (TAIJOBI_WORDS)
+//!   ~/Eigenheim/Apps/taijobi/words/<lang>/<Word>.md word notes (TAIJOBI_WORDS)
 //!   ~/Library/Application Support/taijobi/          device id + dictionaries (TAIJOBI_HOME)
 //!   ~/Eigenheim/Dictionaries/*.bin                  dictionaries you add yourself
+//!   ~/Eigenheim                                     the synced folder (EIGENHEIM)
+//!
+//! An old ~/Eigenheim/Taijobi (the folder before 2026-12-09) is moved to
+//! Apps/taijobi at start, in one rename, unless TAIJOBI_WORDS is set.
 //!
 //! `taijobi-mcp --check` prints what it found and exits.
 
@@ -56,14 +60,18 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(1);
     };
     const state = env.get("TAIJOBI_HOME") orelse try std.fs.path.join(arena, &.{ home, "Library/Application Support/taijobi" });
-    const words_dir = env.get("TAIJOBI_WORDS") orelse try std.fs.path.join(arena, &.{ home, "Eigenheim/Taijobi/words" });
+    const eigenheim = env.get("EIGENHEIM") orelse try std.fs.path.join(arena, &.{ home, "Eigenheim" });
+    const words_dir = env.get("TAIJOBI_WORDS") orelse blk: {
+        try moveOld(io, eigenheim);
+        break :blk try std.fs.path.join(arena, &.{ eigenheim, "Apps/taijobi/words" });
+    };
     var dict_dirs: std.ArrayList([]const u8) = .empty;
     if (env.get("TAIJOBI_DICTS")) |list| {
         var it = std.mem.tokenizeScalar(u8, list, ':');
         while (it.next()) |d| try dict_dirs.append(arena, d);
     } else {
         try dict_dirs.append(arena, try std.fs.path.join(arena, &.{ state, "dictionaries" }));
-        try dict_dirs.append(arena, try std.fs.path.join(arena, &.{ home, "Eigenheim/Dictionaries" }));
+        try dict_dirs.append(arena, try std.fs.path.join(arena, &.{ eigenheim, "Dictionaries" }));
     }
 
     const server: Server = .{
@@ -184,6 +192,24 @@ fn rpcError(a: Allocator, id: ?[]const u8, code: i32, message: []const u8, data:
 fn unsupported(a: Allocator, id: []const u8, requested: ?[]const u8) ![]const u8 {
     const data = try std.fmt.allocPrint(a, "{{\"supported\":" ++ SUPPORTED_JSON ++ ",\"requested\":{f}}}", .{json.fmt(requested, .{})});
     return rpcError(a, id, -32022, "Unsupported protocol version (this server speaks " ++ PROTOCOL_VERSION ++ " only)", data);
+}
+
+/// Eigenheim keeps app files in Apps/<app>/ (its docs/apps-folder.md). Moves
+/// the old Eigenheim/Taijobi there in one rename, so Eigenheim syncs one move
+/// and the files keep their dates. Leaves both alone when Apps/taijobi is
+/// already there (another device moved it).
+fn moveOld(io: Io, eigenheim: []const u8) !void {
+    var root = Io.Dir.openDirAbsolute(io, eigenheim, .{}) catch return;
+    defer root.close(io);
+    var old = root.openDir(io, "Taijobi", .{}) catch return;
+    old.close(io);
+    if (root.access(io, "Apps/taijobi", .{})) |_| {
+        log.warn("both {s}/Taijobi and Apps/taijobi exist; reading only Apps/taijobi", .{eigenheim});
+        return;
+    } else |_| {}
+    try root.createDirPath(io, "Apps");
+    try Io.Dir.rename(root, "Taijobi", root, "Apps/taijobi", io);
+    log.info("moved {s}/Taijobi to Apps/taijobi", .{eigenheim});
 }
 
 /// This Mac's device id, `mac-<8 hex>`, made on first start. It names the

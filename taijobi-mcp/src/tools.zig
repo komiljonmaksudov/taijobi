@@ -4,7 +4,7 @@
 //! Eigenheim folder of word notes, words/<lang>/<Word>.md (notes.zig), read
 //! and written through libtaijobi. A note is rewritten whole (temp file,
 //! then rename); conflict copies are folded back into their note. An old
-//! JSONL list is moved to notes once and kept in Taijobi/archive.
+//! JSONL list is moved to notes once and kept in Apps/taijobi/archive.
 
 const std = @import("std");
 const json = std.json;
@@ -456,7 +456,7 @@ fn notePaths(c: Ctx, dir: Io.Dir) ![]const []const u8 {
 
 /// The JSONL list (words/*.jsonl) becomes notes once: each word saved into
 /// its note, then checked; only when every note has all its places are the
-/// JSONL files moved to Taijobi/archive.
+/// JSONL files moved to Apps/taijobi/archive.
 fn migrate(c: Ctx) !void {
     var dir = Io.Dir.openDirAbsolute(c.io, c.words_dir, .{ .iterate = true }) catch return;
     defer dir.close(c.io);
