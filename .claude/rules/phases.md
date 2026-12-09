@@ -168,7 +168,10 @@ get enriched from CEDICT. All words reviewable via FSRS.
 
 ---
 
-## Phase 4 — Sync + Multi-Device ✅ DONE
+## Phase 4 — Sync + Multi-Device ✅ DONE (retired 2026-12-09)
+
+> History. Sync, the sync server and sync.taijobi.com were removed on
+> 2026-12-09; web and iOS are local-only. See the note at the top of CLAUDE.md.
 
 > Reuse wimg-sync infrastructure.
 
@@ -281,7 +284,9 @@ get enriched from CEDICT. All words reviewable via FSRS.
 
 **6.1 — iOS:** SwiftUI shell linking libhanzi.a, all core screens, push notifications
 
-### Phase 6.2 — MCP Server ✅ DONE
+### Phase 6.2 — MCP Server ✅ DONE (retired 2026-12-09)
+
+> History. The server MCP went with sync; MCP now runs on the Mac (`taijobi-mcp/`, android.md).
 
 **Goal:** Claude Desktop (and any MCP-capable client) reaches taijobi over HTTP and executes real tool calls against the user's actual lexicon data. Deployed into the existing `taijobi-sync` Worker so there's no new infra.
 
@@ -311,7 +316,9 @@ get enriched from CEDICT. All words reviewable via FSRS.
 
 **Deferred tools (v2+):** `lookup_word` (needs CEDICT, adds 9 MB to compact WASM), `query_cards(sql)` (dev-only, behind a flag). (`install_pack` + `list_packs` + `add_lesson_to_pack` shipped after the initial cut.)
 
-### Phase 6.6 — Streak banner + Web Push ✅ DONE
+### Phase 6.6 — Streak banner + Web Push ✅ DONE (push retired 2026-12-09)
+
+> History. Web Push was removed with sync; the streak banner stays.
 
 **Goal:** Duolingo-style streak retention — don't let a review streak die silently.
 

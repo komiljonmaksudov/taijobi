@@ -87,7 +87,11 @@ export fn hanzi_decrypt_field(ct_ptr: [*]const u8, ct_len: u32,
     key_ptr: [*]const u8) ?[*]const u8
 ```
 
-## Phase 6.2 — MCP Server
+## Phase 6.2 — MCP Server (retired 2026-12-09)
+
+History: the server MCP was removed with sync. The `hanzi_get_changes`,
+`hanzi_apply_changes` and crypto exports stay in libtaijobi but no shell calls
+them any more.
 
 No new Zig exports. The MCP Worker reuses the Phase 1 / 4 / 5.4 surface
 verbatim — tool handlers in `taijobi-sync/src/mcp-tools.ts` map directly

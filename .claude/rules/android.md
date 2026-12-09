@@ -18,8 +18,8 @@ Design: `~/Desktop/Taijobi Design Files/Gramophone round 2026-12-07/`
 - **Facts never come from a model.** Pinyin, meanings, examples, splits come
   from the dictionaries + libtaijobi. The model only explains; its prompt gets
   the dictionary entry and the user's sentence.
-- MCP runs locally on the Mac against the word list files. taijobi-sync-zig goes
-  (after the user's yes).
+- MCP runs locally on the Mac against the word list files. taijobi-sync-zig and
+  sync.taijobi.com were removed 2026-12-09 (user's yes; web and iOS are local-only).
 - No login, streaks, drill, packs this round.
 - Defaults taken (user didn't object): MANAGE_EXTERNAL_STORAGE like Eigenheim
   (F-Droid, see below); the Gemma model file lives in app storage, never in
@@ -145,7 +145,7 @@ meanings, splits or examples of its own.
 `taijobi-mcp/`: native Zig over stdio, MCP 2026-07-28 only (the latest spec;
 `initialize` gets -32022 naming it). Claude Code 2.1.340 connects and calls
 tools (tested 2026-12-09); Claude Desktop not tested yet. Links libtaijobi
-like taijobi-sync-zig and calls the same exports as the app (`hanzi_search`,
+as a static lib and calls the same exports as the app (`hanzi_search`,
 `hanzi_split_sentence`, `hanzi_split_compound`, `hanzi_decompose`,
 `hanzi_words_merge`, `hanzi_open_dict`). Reads `words/*.jsonl`, the built-in
 `.bin` files from `~/Library/Application Support/taijobi/dictionaries`, and
@@ -159,7 +159,7 @@ like taijobi-sync-zig and calls the same exports as the app (`hanzi_search`,
 1. Plan ✅ 2. libtaijobi for Android + smoke test (画蛇添足, a German compound)
 3. App shell (Search, Word list, Settings sheet) 4. Entry + character page
 5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac ✅
-8. Remove taijobi-sync-zig (ask first; also ends web/iOS sync).
+8. Remove taijobi-sync-zig ✅ (2026-12-09: words exported first, server data backed up, service, Caddy rule and repo code removed).
 
 Installs on the user's phone: ask first, batch them. Smoke tests run on the
 emulator (`Medium_Phone_API_37.0`).
