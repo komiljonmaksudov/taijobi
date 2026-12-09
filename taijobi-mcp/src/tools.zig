@@ -1,8 +1,10 @@
 //! The six tools: lookup_word, split_sentence, search_words, get_word,
 //! add_word, remove_word. Facts come from the dictionaries through
 //! libtaijobi (the same exports the Android app calls); the word list is the
-//! Eigenheim folder of per-device JSONL files, merged by libtaijobi. This
-//! process only ever appends to its own file, `<device>.jsonl`.
+//! Eigenheim folder of word notes, words/<lang>/<Word>.md (notes.zig), read
+//! and written through libtaijobi. A note is rewritten whole (temp file,
+//! then rename); conflict copies are folded back into their note. An old
+//! JSONL list is moved to notes once and kept in Taijobi/archive.
 
 const std = @import("std");
 const json = std.json;
@@ -17,7 +19,13 @@ extern fn hanzi_search(ptr: [*]const u8, len: usize) ?[*]const u8;
 extern fn hanzi_split_sentence(ptr: [*]const u8, len: usize) ?[*]const u8;
 extern fn hanzi_split_compound(ptr: [*]const u8, len: usize) ?[*]const u8;
 extern fn hanzi_decompose(ptr: [*]const u8, len: usize) ?[*]const u8;
-extern fn hanzi_words_merge(ptr: [*]const u8, len: usize) ?[*]const u8;
+extern fn hanzi_notes_read(ptr: [*]const u8, len: usize) ?[*]const u8;
+extern fn hanzi_note_save(ptr: [*]const u8, len: usize) ?[*]const u8;
+extern fn hanzi_note_path(ptr: [*]const u8, len: usize) ?[*]const u8;
+extern fn hanzi_notes_migrate(ptr: [*]const u8, len: usize) ?[*]const u8;
+
+/// The `device` field of notes written here.
+const DEVICE_NAME = "Mac";
 
 const Export = *const fn ([*]const u8, usize) callconv(.c) ?[*]const u8;
 
@@ -101,14 +109,14 @@ fn lookupWord(c: Ctx, args: ?ObjectMap) !Outcome {
     try s.beginArray();
     for (LANGS) |lang| {
         const id = try text.wordId(c.a, lang, if (eql(lang, "de") and umlaut != null) umlaut.? else word);
-        const w = findWord(words, id) orelse continue;
+        const w = try findWord(c, words, id) orelse continue;
         try s.beginObject();
         try s.objectField("id");
         try s.write(id);
         try s.objectField("word");
-        try s.write(strField(w, "word") orelse word);
+        try s.write(strField(w, "title") orelse word);
         try s.objectField("found_in");
-        try s.write(arrField(w, "sightings").len);
+        try s.write(arrField(w, "found").len);
         try s.endObject();
     }
     try s.endArray();
@@ -202,35 +210,37 @@ fn searchWords(c: Ctx, args: ?ObjectMap) !Outcome {
     try s.beginArray();
     var total: usize = 0;
     for (words.list) |w| {
-        if (lang) |l| if (!eql(strField(w, "lang") orelse "", l)) continue;
+        if (lang) |l| if (!eql(shortLang(w), l)) continue;
         if (query.len > 0 and !try matches(c.a, w, query)) continue;
         total += 1;
         if (total > limit) continue;
-        const sights = arrField(w, "sightings");
+        const places = arrField(w, "found");
         try s.beginObject();
         try s.objectField("word");
-        try s.write(strField(w, "word") orelse "");
+        try s.write(strField(w, "title") orelse "");
         try s.objectField("lang");
-        try s.write(strField(w, "lang") orelse "");
+        try s.write(shortLang(w));
         try s.objectField("found_in");
-        try s.write(sights.len);
+        try s.write(places.len);
         try s.objectField("changed");
-        try writeDate(&s, intField(w, "t"));
-        if (sights.len > 0) {
+        try writeDate(&s, intField(w, "changed_ms"));
+        if (places.len > 0) {
+            // The newest place.
+            const last = places[places.len - 1];
             try s.objectField("sentence");
-            try s.write(strField(sights[0], "sentence") orelse "");
-            if (sights[0].object.get("src")) |src| {
+            try s.write(strField(last, "sentence") orelse "");
+            if (strField(last, "source")) |src| if (src.len > 0) {
                 try s.objectField("source");
                 try s.write(src);
-            }
+            };
         }
         try s.endObject();
     }
     try s.endArray();
     try s.objectField("total");
     try s.write(total);
-    if (words.skipped > 0) {
-        try s.objectField("unreadable_lines");
+    if (words.skipped.len > 0) {
+        try s.objectField("unreadable_notes");
         try s.write(words.skipped);
     }
     try s.endObject();
@@ -249,35 +259,35 @@ fn getWord(c: Ctx, args: ?ObjectMap) !Outcome {
     try s.objectField("words");
     try s.beginArray();
     for (hits) |w| {
-        const lang = strField(w, "lang") orelse "";
+        const lang = shortLang(w);
+        const title = strField(w, "title") orelse word;
         try s.beginObject();
-        for (w.object.keys(), w.object.values()) |k, v| {
-            if (eql(k, "t")) {
-                try s.objectField("changed");
-                try writeDate(&s, if (v == .integer) v.integer else 0);
-                continue;
-            }
-            if (eql(k, "sightings")) continue;
+        try s.objectField("word");
+        try s.write(title);
+        // The note's own fields, as a person sees them in Obsidian. reading
+        // and meaning there are a copy; the dictionary entry below is the fact.
+        for ([_][]const u8{ "lang", "path", "added", "changed", "device", "number", "put_away", "tags" }) |k| {
+            const v = w.object.get(k) orelse continue;
             try s.objectField(k);
             try s.write(v);
         }
         try s.objectField("sightings");
         try s.beginArray();
-        for (arrField(w, "sightings")) |sight| {
+        for (arrField(w, "found")) |place| {
             try s.beginObject();
             try s.objectField("sentence");
-            try s.write(strField(sight, "sentence") orelse "");
-            if (sight.object.get("src")) |src| {
+            try s.write(strField(place, "sentence") orelse "");
+            if (strField(place, "source")) |src| if (src.len > 0) {
                 try s.objectField("source");
                 try s.write(src);
-            }
+            };
             try s.objectField("saved");
-            try writeDate(&s, intField(sight, "t"));
+            try writeDate(&s, intField(place, "added_ms"));
             try s.endObject();
         }
         try s.endArray();
-        if (try call(c.a, &hanzi_search, strField(w, "word") orelse word)) |found| {
-            const p = try pick(c.a, lang, arrField(found, lang), try text.lower(c.a, strField(w, "word") orelse word));
+        if (try call(c.a, &hanzi_search, title)) |found| {
+            const p = try pick(c.a, lang, arrField(found, lang), try text.lower(c.a, title));
             if (p.exact) {
                 try s.objectField("dictionary");
                 try writeArray(&s, p.items);
@@ -307,64 +317,73 @@ fn addWord(c: Ctx, args: ?ObjectMap) !Outcome {
 
     const words = try loadWords(c);
     const id = try text.wordId(c.a, lang, word);
-    const existing = findWord(words, id);
-    var t = @max(nowMs(c.io), words.max_t + 1);
-
-    var lines: Io.Writer.Allocating = .init(c.a);
-    if (existing == null) {
-        // New (or removed earlier): write the word. An existing word keeps the
-        // spelling it was saved with; only the sentence is added.
-        try writeLine(&lines.writer, "w", id, t, struct {
-            word: []const u8,
-            lang: []const u8,
-            fn set(self: @This(), s: *json.Stringify) !void {
-                try s.objectField("word");
-                try s.write(self.word);
-                try s.objectField("lang");
-                try s.write(self.lang);
-                try s.objectField("deleted");
-                try s.write(false);
-            }
-        }{ .word = word, .lang = lang });
-        t += 1;
-    }
-    if (sentence.len > 0) {
-        var sid: [36]u8 = undefined;
-        text.uuid(c.io, &sid);
-        const at = try text.findAt(c.a, sentence, word);
-        try writeLine(&lines.writer, "s", &sid, t, struct {
-            w: []const u8,
-            sentence: []const u8,
-            at: ?[2]usize,
-            src: ?ObjectMap,
-            fn set(self: @This(), s: *json.Stringify) !void {
-                try s.objectField("w");
-                try s.write(self.w);
-                try s.objectField("sentence");
-                try s.write(self.sentence);
-                if (self.at) |pos| {
-                    try s.objectField("at");
-                    try s.write(pos);
-                }
-                if (self.src) |o| try writeSource(s, o);
-            }
-        }{ .w = id, .sentence = sentence, .at = at, .src = src });
-    }
-    if (lines.written().len == 0) {
+    const existing = try findWord(c, words, id);
+    if (existing != null and sentence.len == 0) {
         return .{ .text = try std.fmt.allocPrint(c.a, "{{\"id\":\"{s}\",\"new\":false,\"note\":\"Already saved; pass a sentence to add where it was found.\"}}", .{id}) };
     }
-    try appendOwn(c, lines.written());
+
+    // An existing word keeps its note and the spelling it was saved with.
+    const tag = if (eql(lang, "zh")) "zh-Hans" else lang;
+    const path = if (existing) |e| strField(e, "path").? else try newPath(c, tag, word);
+    const facts = try factsOf(c, word, lang);
+    var number: i64 = 0;
+    for (words.list) |w| number = @max(number, intField(w, "number"));
+
+    var req: Io.Writer.Allocating = .init(c.a);
+    var s: json.Stringify = .{ .writer = &req.writer };
+    try s.beginObject();
+    try s.objectField("text");
+    try s.write(try readNote(c, path));
+    try s.objectField("note");
+    try s.beginObject();
+    try s.objectField("title");
+    try s.write(if (existing) |e| strField(e, "title") orelse word else word);
+    try s.objectField("lang");
+    try s.write(tag);
+    try s.objectField("now");
+    try s.write(try isoNow(c));
+    try s.objectField("device");
+    try s.write(DEVICE_NAME);
+    try s.objectField("reading");
+    try s.write(facts.reading);
+    try s.objectField("meaning");
+    try s.write(facts.meaning);
+    try s.objectField("number");
+    try s.write(number + 1);
+    if (sentence.len > 0) {
+        try s.objectField("found");
+        try s.beginArray();
+        try s.beginObject();
+        try s.objectField("sentence");
+        try s.write(sentence);
+        if (try text.findAt(c.a, sentence, word)) |at| {
+            try s.objectField("at");
+            try s.write(at);
+        }
+        if (src) |o| {
+            try s.objectField("source");
+            try s.write(try sourceText(c.a, o));
+        }
+        try s.endObject();
+        try s.endArray();
+    }
+    try s.endObject();
+    try s.endObject();
+    const note = (try callText(c.a, &hanzi_note_save, req.written())) orelse return fail(c, "The note could not be written.");
+    try writeNote(c, path, note);
 
     var out: Io.Writer.Allocating = .init(c.a);
-    var s: json.Stringify = .{ .writer = &out.writer };
-    try s.beginObject();
-    try s.objectField("id");
-    try s.write(id);
-    try s.objectField("new");
-    try s.write(existing == null);
-    try s.objectField("found_in");
-    try s.write((if (existing) |e| arrField(e, "sightings").len else 0) + @intFromBool(sentence.len > 0));
-    try s.endObject();
+    var o: json.Stringify = .{ .writer = &out.writer };
+    try o.beginObject();
+    try o.objectField("id");
+    try o.write(id);
+    try o.objectField("new");
+    try o.write(existing == null);
+    try o.objectField("note");
+    try o.write(path);
+    try o.objectField("found_in");
+    try o.write((if (existing) |e| arrField(e, "found").len else 0) + @intFromBool(sentence.len > 0));
+    try o.endObject();
     return .{ .text = out.written() };
 }
 
@@ -374,34 +393,72 @@ fn removeWord(c: Ctx, args: ?ObjectMap) !Outcome {
     const hits = try saved(c, words, word, argStr(args, "lang"));
     if (hits.len == 0) return fail(c, try std.fmt.allocPrint(c.a, "\"{s}\" is not in the word list.", .{word}));
     if (hits.len > 1) return fail(c, try std.fmt.allocPrint(c.a, "\"{s}\" is saved in more than one language; pass lang.", .{word}));
-    const id = strField(hits[0], "id") orelse return fail(c, "The saved word has no id.");
-
-    var lines: Io.Writer.Allocating = .init(c.a);
-    try writeLine(&lines.writer, "w", id, @max(nowMs(c.io), words.max_t + 1), struct {
-        fn set(_: @This(), s: *json.Stringify) !void {
-            try s.objectField("deleted");
-            try s.write(true);
-        }
-    }{});
-    try appendOwn(c, lines.written());
-    return .{ .text = try std.fmt.allocPrint(c.a, "{{\"removed\":\"{s}\"}}", .{id}) };
+    const path = strField(hits[0], "path") orelse return fail(c, "The saved word has no note.");
+    var dir = try Io.Dir.openDirAbsolute(c.io, c.words_dir, .{});
+    defer dir.close(c.io);
+    dir.deleteFile(c.io, path) catch |err| switch (err) {
+        error.FileNotFound => {},
+        else => return err,
+    };
+    const id = try idOf(c, hits[0]);
+    return .{ .text = try std.fmt.allocPrint(c.a, "{{\"removed\":\"{s}\",\"note\":\"{s}\"}}", .{ id, path }) };
 }
 
 // --- the word list ---
 
 const Words = struct {
+    /// Notes from hanzi_notes_read, newest change first.
     list: []const Value = &.{},
-    max_t: i64 = 0,
-    skipped: i64 = 0,
+    /// Notes that couldn't be read, relative to words/.
+    skipped: []const Value = &.{},
 };
 
-/// Read and merge every `*.jsonl` in the words folder. Read on every call:
-/// Eigenheim changes the other devices' files underneath us.
+/// Read every note. Read on every call: Eigenheim changes notes underneath
+/// us. Conflict copies are folded in (written back, copies deleted), and an
+/// old JSONL list is moved to notes first.
 fn loadWords(c: Ctx) !Words {
+    try migrate(c);
     var dir = Io.Dir.openDirAbsolute(c.io, c.words_dir, .{ .iterate = true }) catch |err| switch (err) {
         error.FileNotFound => return .{},
         else => return err,
     };
+    defer dir.close(c.io);
+    const paths = try notePaths(c, dir);
+    var frame: std.ArrayList(u8) = .empty;
+    for (paths) |p| {
+        const data = try dir.readFileAlloc(c.io, p, c.a, .limited(16 << 20));
+        try chunk(c.a, &frame, p);
+        try chunk(c.a, &frame, data);
+    }
+    const r = (try call(c.a, &hanzi_notes_read, frame.items)) orelse return error.ReadFailed;
+    for (arrField(r, "writes")) |w| try writeNote(c, strField(w, "path").?, strField(w, "text").?);
+    for (arrField(r, "deletes")) |d| if (d == .string) dir.deleteFile(c.io, d.string) catch {};
+    return .{ .list = arrField(r, "notes"), .skipped = arrField(r, "skipped") };
+}
+
+/// `<lang>/<name>.md` under words/, sorted; hidden files (temp writes) left out.
+fn notePaths(c: Ctx, dir: Io.Dir) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    var it = dir.iterate();
+    while (try it.next(c.io)) |e| {
+        if (e.kind != .directory or e.name[0] == '.') continue;
+        var sub = dir.openDir(c.io, e.name, .{ .iterate = true }) catch continue;
+        defer sub.close(c.io);
+        var sit = sub.iterate();
+        while (try sit.next(c.io)) |f| {
+            if ((f.kind != .file and f.kind != .sym_link) or f.name[0] == '.' or !std.mem.endsWith(u8, f.name, ".md")) continue;
+            try out.append(c.a, try std.fs.path.join(c.a, &.{ e.name, f.name }));
+        }
+    }
+    std.mem.sort([]const u8, out.items, {}, lessThan);
+    return out.items;
+}
+
+/// The JSONL list (words/*.jsonl) becomes notes once: each word saved into
+/// its note, then checked; only when every note has all its places are the
+/// JSONL files moved to Taijobi/archive.
+fn migrate(c: Ctx) !void {
+    var dir = Io.Dir.openDirAbsolute(c.io, c.words_dir, .{ .iterate = true }) catch return;
     defer dir.close(c.io);
     var names: std.ArrayList([]const u8) = .empty;
     var it = dir.iterate();
@@ -409,21 +466,70 @@ fn loadWords(c: Ctx) !Words {
         if ((e.kind != .file and e.kind != .sym_link) or !std.mem.endsWith(u8, e.name, ".jsonl")) continue;
         try names.append(c.a, try c.a.dupe(u8, e.name));
     }
+    if (names.items.len == 0) return;
     std.mem.sort([]const u8, names.items, {}, lessThan);
-
     var frame: std.ArrayList(u8) = .empty;
     for (names.items) |n| {
-        const data = try dir.readFileAlloc(c.io, n, c.a, .limited(256 << 20));
         try chunk(c.a, &frame, n);
-        try chunk(c.a, &frame, data);
+        try chunk(c.a, &frame, try dir.readFileAlloc(c.io, n, c.a, .limited(256 << 20)));
     }
-    const m = (try call(c.a, &hanzi_words_merge, frame.items)) orelse return error.MergeFailed;
-    return .{
-        .list = arrField(m, "words"),
-        .max_t = intField(m, "max_t"),
-        .skipped = intField(m, "skipped"),
-    };
+    const mig = (try call(c.a, &hanzi_notes_migrate, frame.items)) orelse return error.MigrateFailed;
+    const planned = arrField(mig, "notes");
+    for (planned) |p| {
+        const path = strField(p, "path").?;
+        var note = p.object.get("note").?.object;
+        const lang = strField(.{ .object = note }, "lang") orelse "";
+        const facts = try factsOf(c, strField(.{ .object = note }, "title") orelse "", lang[0 .. std.mem.indexOfScalar(u8, lang, '-') orelse lang.len]);
+        try note.put(c.a, "reading", .{ .string = facts.reading });
+        try note.put(c.a, "meaning", .{ .string = facts.meaning });
+        var req: Io.Writer.Allocating = .init(c.a);
+        var s: json.Stringify = .{ .writer = &req.writer };
+        try s.beginObject();
+        try s.objectField("text");
+        try s.write(try readNote(c, path));
+        try s.objectField("note");
+        try s.write(Value{ .object = note });
+        try s.endObject();
+        const text_ = (try callText(c.a, &hanzi_note_save, req.written())) orelse continue;
+        try writeNote(c, path, text_);
+    }
+    // Check before moving anything away.
+    const paths = try notePaths(c, dir);
+    var check: std.ArrayList(u8) = .empty;
+    for (paths) |p| {
+        try chunk(c.a, &check, p);
+        try chunk(c.a, &check, try dir.readFileAlloc(c.io, p, c.a, .limited(16 << 20)));
+    }
+    const read = (try call(c.a, &hanzi_notes_read, check.items)) orelse return;
+    for (planned) |p| {
+        const want = arrField(p.object.get("note").?, "found").len;
+        var ok = false;
+        for (arrField(read, "notes")) |n| {
+            if (eql(strField(n, "path") orelse "", strField(p, "path").?) and arrField(n, "found").len >= want) ok = true;
+        }
+        if (!ok) {
+            log.warn("move to notes: {s} is missing places; the JSONL files stay", .{strField(p, "path").?});
+            return;
+        }
+    }
+    const archive = try std.fs.path.join(c.a, &.{ std.fs.path.dirname(c.words_dir) orelse c.words_dir, "archive" });
+    try Io.Dir.cwd().createDirPath(c.io, archive);
+    var adir = try Io.Dir.openDirAbsolute(c.io, archive, .{});
+    defer adir.close(c.io);
+    for (names.items) |n| {
+        // A name already archived (a later file from the same device) gets " 2", " 3", …
+        var to = n;
+        var k: usize = 2;
+        while (true) : (k += 1) {
+            adir.access(c.io, to, .{}) catch break;
+            to = try std.fmt.allocPrint(c.a, "{s} {d}.jsonl", .{ n[0 .. n.len - ".jsonl".len], k });
+        }
+        try Io.Dir.rename(dir, n, adir, to, c.io);
+    }
+    log.info("moved {d} words and {d} places from the JSONL list to notes", .{ intField(mig, "words"), intField(mig, "places") });
 }
+
+const log = std.log.scoped(.words);
 
 fn chunk(a: Allocator, out: *std.ArrayList(u8), b: []const u8) !void {
     var len: [4]u8 = undefined;
@@ -432,8 +538,19 @@ fn chunk(a: Allocator, out: *std.ArrayList(u8), b: []const u8) !void {
     try out.appendSlice(a, b);
 }
 
-fn findWord(words: Words, id: []const u8) ?Value {
-    for (words.list) |w| if (eql(strField(w, "id") orelse "", id)) return w;
+/// "de" for "de", "zh" for "zh-Hans".
+fn shortLang(w: Value) []const u8 {
+    const l = strField(w, "lang") orelse return "";
+    return l[0 .. std.mem.indexOfScalar(u8, l, '-') orelse l.len];
+}
+
+/// "lang:word", the same id the app computes.
+fn idOf(c: Ctx, w: Value) ![]const u8 {
+    return text.wordId(c.a, shortLang(w), strField(w, "title") orelse "");
+}
+
+fn findWord(c: Ctx, words: Words, id: []const u8) !?Value {
+    for (words.list) |w| if (eql(try idOf(c, w), id)) return w;
     return null;
 }
 
@@ -441,83 +558,99 @@ fn findWord(words: Words, id: []const u8) ?Value {
 fn saved(c: Ctx, words: Words, word: []const u8, lang: ?[]const u8) ![]const Value {
     var out: std.ArrayList(Value) = .empty;
     for (words.list) |w| {
-        const l = strField(w, "lang") orelse continue;
+        const l = shortLang(w);
         if (lang) |want| if (!eql(l, want)) continue;
-        if (eql(strField(w, "id") orelse "", try text.wordId(c.a, l, word))) try out.append(c.a, w);
+        if (eql(try idOf(c, w), try text.wordId(c.a, l, word))) try out.append(c.a, w);
     }
     return out.items;
 }
 
 fn matches(a: Allocator, w: Value, query: []const u8) !bool {
-    if (contains(try text.lower(a, strField(w, "word") orelse ""), query)) return true;
-    for (arrField(w, "sightings")) |sight| {
-        if (contains(try text.lower(a, strField(sight, "sentence") orelse ""), query)) return true;
-        if (sight.object.get("src")) |src| {
-            if (contains(try text.lower(a, strField(src, "name") orelse ""), query)) return true;
-            if (contains(try text.lower(a, strField(src, "url") orelse ""), query)) return true;
-        }
+    if (contains(try text.lower(a, strField(w, "title") orelse ""), query)) return true;
+    for (arrField(w, "found")) |place| {
+        if (contains(try text.lower(a, strField(place, "sentence") orelse ""), query)) return true;
+        if (contains(try text.lower(a, strField(place, "source") orelse ""), query)) return true;
     }
     return false;
 }
 
-/// One JSONL change line: `{"k":…,"id":…,"t":…,"set":{…}}\n`.
-fn writeLine(w: *Io.Writer, kind: []const u8, id: []const u8, t: i64, set: anytype) !void {
-    var s: json.Stringify = .{ .writer = w };
-    try s.beginObject();
-    try s.objectField("k");
-    try s.write(kind);
-    try s.objectField("id");
-    try s.write(id);
-    try s.objectField("t");
-    try s.write(t);
-    try s.objectField("set");
-    try s.beginObject();
-    try set.set(&s);
-    try s.endObject();
-    try s.endObject();
-    try w.writeByte('\n');
-}
-
-/// The source, in the app's shape: `{kind, name, page?, url?}`.
-fn writeSource(s: *json.Stringify, o: ObjectMap) !void {
+/// A source as a note writes it: a file as an Obsidian link, a page as its
+/// URL, an app by name (same as notes.zig `sourceText` and the app).
+fn sourceText(a: Allocator, o: ObjectMap) ![]const u8 {
     const v: Value = .{ .object = o };
+    const name = strField(v, "name") orelse "";
     const url = strField(v, "url");
     const page = if (o.get("page")) |p| (if (p == .integer and p.integer > 0) p.integer else null) else null;
     const kind = strField(v, "kind") orelse if (url != null) "web" else "file";
-    try s.objectField("src");
-    try s.beginObject();
-    try s.objectField("kind");
-    try s.write(kind);
-    try s.objectField("name");
-    try s.write(strField(v, "name") orelse "");
-    if (page) |p| {
-        try s.objectField("page");
-        try s.write(p);
+    if (eql(kind, "file")) {
+        if (page) |p| return std.fmt.allocPrint(a, "[[{s}#page={d}]]", .{ name, p });
+        return std.fmt.allocPrint(a, "[[{s}]]", .{name});
     }
-    if (url) |u| {
-        try s.objectField("url");
-        try s.write(u);
-    }
-    try s.endObject();
+    return url orelse name;
 }
 
-/// Append to this device's own file in one write, so a sync never sees half
-/// a save. A torn last line (a crash mid-write) gets its newline first.
-fn appendOwn(c: Ctx, bytes: []const u8) !void {
+/// A path for a new word; a different word already there gets " 2", " 3", …
+fn newPath(c: Ctx, lang: []const u8, word: []const u8) ![]const u8 {
+    var dir = Io.Dir.openDirAbsolute(c.io, c.words_dir, .{}) catch null;
+    defer if (dir) |*d| d.close(c.io);
+    var n: usize = 1;
+    while (true) : (n += 1) {
+        const title = if (n == 1) word else try std.fmt.allocPrint(c.a, "{s} {d}", .{ word, n });
+        var req: Io.Writer.Allocating = .init(c.a);
+        var s: json.Stringify = .{ .writer = &req.writer };
+        try s.write(.{ .lang = lang, .title = title });
+        const p = (try callText(c.a, &hanzi_note_path, req.written())) orelse return error.BadPath;
+        const d = dir orelse return p;
+        d.access(c.io, p, .{}) catch return p;
+    }
+}
+
+/// The note's text, or null when there is none yet.
+fn readNote(c: Ctx, path: []const u8) !?[]const u8 {
+    var dir = Io.Dir.openDirAbsolute(c.io, c.words_dir, .{}) catch return null;
+    defer dir.close(c.io);
+    return dir.readFileAlloc(c.io, path, c.a, .limited(16 << 20)) catch |err| switch (err) {
+        error.FileNotFound => null,
+        else => err,
+    };
+}
+
+/// Whole-file write: a hidden temp file beside it, then rename, so a sync
+/// never sees half a note. An unchanged note isn't touched.
+fn writeNote(c: Ctx, path: []const u8, data: []const u8) !void {
+    if (try readNote(c, path)) |old| if (eql(old, data)) return;
     try Io.Dir.cwd().createDirPath(c.io, c.words_dir);
     var dir = try Io.Dir.openDirAbsolute(c.io, c.words_dir, .{});
     defer dir.close(c.io);
-    const name = try std.fmt.allocPrint(c.a, "{s}.jsonl", .{c.device});
-    const f = try dir.createFile(c.io, name, .{ .truncate = false, .read = true });
-    defer f.close(c.io);
-    const end = try f.length(c.io);
-    var data = bytes;
-    if (end > 0) {
-        var last: [1]u8 = undefined;
-        _ = try f.readPositionalAll(c.io, &last, end - 1);
-        if (last[0] != '\n') data = try std.mem.concat(c.a, u8, &.{ "\n", bytes });
+    if (std.fs.path.dirname(path)) |sub| try dir.createDirPath(c.io, sub);
+    const base = std.fs.path.basename(path);
+    const tmp = if (std.fs.path.dirname(path)) |sub|
+        try std.fmt.allocPrint(c.a, "{s}/.{s}.tmp", .{ sub, base })
+    else
+        try std.fmt.allocPrint(c.a, ".{s}.tmp", .{base});
+    try dir.writeFile(c.io, .{ .sub_path = tmp, .data = data });
+    try Io.Dir.rename(dir, tmp, dir, path, c.io);
+}
+
+const Facts = struct { reading: []const u8 = "", meaning: []const u8 = "" };
+
+/// Reading and first meaning from the dictionaries, for the note's copy.
+fn factsOf(c: Ctx, word: []const u8, lang: []const u8) !Facts {
+    const found = (try call(c.a, &hanzi_search, word)) orelse return .{};
+    const p = try pick(c.a, lang, arrField(found, lang), try text.lower(c.a, word));
+    if (!p.exact or p.items.len == 0) return .{};
+    const e = p.items[0];
+    if (eql(lang, "zh")) {
+        const english = strField(e, "english") orelse "";
+        return .{ .reading = strField(e, "pinyin") orelse "", .meaning = english[0 .. std.mem.indexOf(u8, english, "; ") orelse english.len] };
     }
-    try f.writePositionalAll(c.io, data, end);
+    const groups = arrField(e, "groups");
+    if (groups.len == 0) return .{};
+    const senses = arrField(groups[0], "senses");
+    return .{
+        .reading = strField(groups[0], "ipa") orelse "",
+        .meaning = if (senses.len > 0) strField(senses[0], "gloss") orelse "" else "",
+    };
 }
 
 // --- dictionaries ---
@@ -612,7 +745,32 @@ fn call(a: Allocator, f: Export, input: []const u8) !?Value {
     return json.parseFromSliceLeaky(Value, a, bytes, .{}) catch error.BadJson;
 }
 
+/// Like `call`, for exports that return text (a note), not JSON.
+fn callText(a: Allocator, f: Export, input: []const u8) !?[]const u8 {
+    const ptr = f(input.ptr, input.len) orelse {
+        hanzi_reset_alloc();
+        return null;
+    };
+    const len = std.mem.readInt(u32, ptr[0..4], .little);
+    const bytes = try a.dupe(u8, ptr[4..][0..len]);
+    hanzi_reset_alloc();
+    return bytes;
+}
+
 // --- small helpers ---
+
+/// Now as ISO 8601 in UTC: "2026-12-09T10:20:00Z".
+fn isoNow(c: Ctx) ![]const u8 {
+    const ms = nowMs(c.io);
+    const secs: u64 = @intCast(@divFloor(ms, 1000));
+    const es = std.time.epoch.EpochSeconds{ .secs = secs };
+    const yd = es.getEpochDay().calculateYearDay();
+    const md = yd.calculateMonthDay();
+    const ds = es.getDaySeconds();
+    return std.fmt.allocPrint(c.a, "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z", .{
+        yd.year, md.month.numeric(), md.day_index + 1, ds.getHoursIntoDay(), ds.getMinutesIntoHour(), ds.getSecondsIntoMinute(),
+    });
+}
 
 fn nowMs(io: Io) i64 {
     return Io.Clock.now(.real, io).toMilliseconds();

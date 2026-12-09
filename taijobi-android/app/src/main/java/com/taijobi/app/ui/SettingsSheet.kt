@@ -86,9 +86,10 @@ fun SettingsSheet(onDismiss: () -> Unit, onReload: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
             Label("Word list")
-            Text("Eigenheim/Taijobi/words/${WordList.device}.jsonl", style = MaterialTheme.typography.bodyLarge)
-            Grey("A plain file, one per device. Eigenheim syncs it to your Mac; taijobi merges them all.", MaterialTheme.typography.bodyMedium)
-            if (WordList.skipped > 0) Grey("${WordList.skipped} lines couldn't be read and were skipped.", MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp))
+            Text("Eigenheim/Taijobi/words", style = MaterialTheme.typography.bodyLarge)
+            Grey("One note per word, readable in Obsidian. Eigenheim syncs them; this phone writes as ${WordList.device}.", MaterialTheme.typography.bodyMedium)
+            WordList.moved?.let { Grey(it, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp)) }
+            if (WordList.skipped.isNotEmpty()) Grey("${WordList.skipped.size} notes couldn't be read: ${WordList.skipped.take(3).joinToString()}", MaterialTheme.typography.bodyMedium, Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(32.dp))
         }
     }

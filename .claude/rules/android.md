@@ -68,24 +68,53 @@ artifact only), then `zig cc` builds the JNI shim `taijobi-jni.so` from
 - Umlaut variants for German queries (ae/oe/ue/ss → ä/ö/ü/ß; bare a/o/u ≤ 16
   exact-match variants).
 
-## Word list format
+## Word notes (2026-12-09, replaced the JSONL list)
 
-`Eigenheim/Taijobi/words/<device>-<8 hex>.jsonl`, one file per device (id made
-on first start), append-only, one change per line:
+One Markdown note per word, for Obsidian and the Eigenheim folder conventions
+(`~/Desktop/kj/eigenheim/docs/folder-conventions.md`):
+`Eigenheim/Taijobi/words/<lang>/<Word>.md` (`de/Herz.md`, `zh/画蛇添足.md`).
+Parse, render, merge and migration are in `libtaijobi/src/notes.zig`, shared
+by the app and the Mac MCP.
 
-```jsonl
-{"k":"w","id":"zh:画蛇添足","t":1765100000000,"set":{"word":"画蛇添足","lang":"zh"}}
-{"k":"s","id":"01JEX4…","t":1765100000000,"set":{"w":"zh:画蛇添足","sentence":"…","at":[9,4],"src":{"kind":"file","name":"chengyu-reader.pdf","page":4}}}
-{"k":"w","id":"zh:画蛇添足","t":1765200000000,"set":{"deleted":true}}
+```markdown
+---
+title: Herz
+lang: de                      # BCP 47: zh-Hans, de, en, tr
+reading: /hɛrts/              # copy from the dictionary, never read back
+meaning: heart
+sentence: Er hörte sein Herz. # first place, for Obsidian views
+source: "[[Der Steppenwolf#page=34]]"
+added: 2026-12-01T10:00:00+01:00
+changed: 2026-12-09T12:36:24+01:00
+device: Poco
+number: 3
+put_away: false
+tags: []
+found:
+  - added: 2026-12-01T10:00:00+01:00
+    sentence: Er hörte sein Herz.
+    at: [14, 4]
+    source: "[[Der Steppenwolf#page=34]]"
+    device: Poco
+---
+
+# Herz
 ```
 
-- `w` = word, id `lang:word` (two devices saving 了 → one word).
-  `s` = sighting (sentence, position, source `file|web|app`); "found in 5
-  places" = sighting count; "source gone" is checked at display time.
-- Facts are not stored; they come from the dictionaries when shown.
-- Merge (Zig, shared by app and Mac MCP): per field, version `(t, device id)`,
-  higher wins. On write `t = max(now, highest t seen + 1)`. A last line without
-  `\n` is skipped until complete. Unknown fields kept. Delete is a field.
+- Facts are not stored; `reading` and `meaning` are a copy for people reading
+  the note. The app and the MCP always show the dictionary.
+- Source: a file is `[[name#page=N]]`, a web page its URL, an app its name.
+- The body is written once; each new place appends a quote. The user's own
+  text is never touched. Unknown front matter keys are kept.
+- Whole-file writes (hidden temp file, then rename); an unchanged note isn't
+  rewritten (a write wakes the folder watcher).
+- Conflict copies (`Herz (conflict from Mac, 2026-12-10).md`, `Herz (2).md`)
+  are merged on read (newer `changed` wins per field, places and tags are
+  unioned), written back, and the copy deleted.
+- Remove = delete the note. Word id for matching is `lang:` + NFC lowercase.
+- Migration: `words/*.jsonl` are turned into notes once per start (reading
+  and meaning from the dictionaries), checked (every note has all its
+  places), then moved to `Taijobi/archive/` (a name already there gets " 2").
 
 ## Dictionary downloads
 
@@ -137,9 +166,9 @@ An offline model may come back as one more menu line; see `todo.md`. The new loo
 tools (tested 2026-12-09); Claude Desktop not tested yet. Links libtaijobi
 as a static lib and calls the same exports as the app (`hanzi_search`,
 `hanzi_split_sentence`, `hanzi_split_compound`, `hanzi_decompose`,
-`hanzi_words_merge`, `hanzi_open_dict`). Reads `words/*.jsonl`, the built-in
+`hanzi_notes_read`, `hanzi_note_save`, `hanzi_notes_migrate`, `hanzi_open_dict`). Reads the word notes, the built-in
 `.bin` files from `~/Library/Application Support/taijobi/dictionaries`, and
-`~/Eigenheim/Dictionaries`; appends only to its own `mac-<id>.jsonl`. Tools:
+`~/Eigenheim/Dictionaries`; writes notes with `device: Mac`. Tools:
 `lookup_word`, `split_sentence`, `search_words`, `get_word`, `add_word`,
 `remove_word`. Word ids must equal Kotlin's `trim().lowercase()`
 (`text.zig`, tested). README has the setup.

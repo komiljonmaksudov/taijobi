@@ -23,16 +23,19 @@ const Version = struct {
 
 const Field = struct { v: Version, value: json.Value };
 
-const Record = struct {
+pub const Record = struct {
     fields: std.array_hash_map.String(Field) = .empty,
     latest: i64 = 0,
+    /// The earliest line, and the device that wrote it (for the move to notes).
+    first: i64 = std.math.maxInt(i64),
+    first_device: []const u8 = "",
 
-    fn get(self: *const Record, name: []const u8) ?json.Value {
+    pub fn get(self: *const Record, name: []const u8) ?json.Value {
         const f = self.fields.get(name) orelse return null;
         return f.value;
     }
 
-    fn deleted(self: *const Record) bool {
+    pub fn deleted(self: *const Record) bool {
         const v = self.get("deleted") orelse return false;
         return v == .bool and v.bool;
     }
@@ -95,6 +98,10 @@ fn applyLine(arena: Allocator, m: *Merged, device: []const u8, line: []const u8)
         }
     }
     rec.latest = @max(rec.latest, t.integer);
+    if (t.integer < rec.first) {
+        rec.first = t.integer;
+        rec.first_device = device;
+    }
     m.max_t = @max(m.max_t, t.integer);
     return true;
 }

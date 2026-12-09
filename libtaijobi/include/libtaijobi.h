@@ -110,6 +110,9 @@ const void *hanzi_notes_read(const void *buf, size_t len);
 const void *hanzi_note_save(const char *json, size_t len);
 const void *hanzi_note_edit(const char *json, size_t len);
 const void *hanzi_note_path(const char *json, size_t len);
+/* Move the JSONL list to notes: input as hanzi_words_merge, output
+   {"words":N,"places":M,"notes":[{"path","note":<save request>}]}. */
+const void *hanzi_notes_migrate(const void *buf, size_t len);
 
 /* Native only (Android): mmap a dictionary file by path; kind from its magic.
    Returns 1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict, or <0 on error

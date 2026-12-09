@@ -5,36 +5,53 @@ import com.taijobi.app.ui.marked
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The merge itself is tested in Zig (wordlist.zig); here the Kotlin side of the format. */
+/** Notes are read and written in Zig (notes.zig, tested there); here the Kotlin side. */
 class WordListTest {
     @Test fun `framing matches the Zig parser`() {
-        val f = WordList.frame(listOf("poco-1.jsonl" to "{}".toByteArray()))
-        assertEquals(listOf<Byte>(12, 0, 0, 0), f.take(4))
-        assertEquals("poco-1.jsonl", String(f, 4, 12))
-        assertEquals(listOf<Byte>(2, 0, 0, 0), f.drop(16).take(4))
-        assertEquals("{}", String(f, 20, 2))
+        val f = WordList.frame(listOf("de/Herz.md" to "{}".toByteArray()))
+        assertEquals(listOf<Byte>(10, 0, 0, 0), f.take(4))
+        assertEquals("de/Herz.md", String(f, 4, 10))
+        assertEquals(listOf<Byte>(2, 0, 0, 0), f.drop(14).take(4))
+        assertEquals("{}", String(f, 18, 2))
     }
 
-    @Test fun `parse the merge output`() {
+    @Test fun `parse what hanzi_notes_read returns`() {
         val words = WordList.parse(JSONObject("""
-            {"max_t":5,"skipped":0,"words":[{"id":"zh:了","t":5,"lang":"zh","word":"了","sightings":[
-              {"id":"s1","t":5,"at":[7,1],"sentence":"我去过北京，又去了一次。","w":"zh:了",
-               "src":{"kind":"web","name":"zhihu.com","url":"https://zhihu.com/q","app":"Chrome"}}]}]}
+            {"notes":[{"path":"zh/了.md","title":"了","lang":"zh-Hans","added_ms":5,"changed_ms":9,"number":3,"put_away":true,
+              "tags":["hsk1"],"found":[
+              {"added":"2026-12-09T11:20:00+01:00","added_ms":5,"sentence":"我去过北京，又去了一次。","at":[7,1],"source":"https://www.zhihu.com/q"},
+              {"added":"2026-12-10T11:20:00+01:00","added_ms":8,"sentence":"later","source":""}]}],
+             "writes":[],"deletes":[],"skipped":[]}
         """))
-        val s = words.single().sightings.single()
+        val w = words.single()
+        assertEquals("zh:了", w.id)
+        assertEquals("zh", w.lang)
+        assertEquals(3, w.number)
+        assertTrue(w.putAway)
+        assertEquals(listOf("hsk1"), w.tags)
+        // Newest place first; the id is the place's `added`, used to remove it.
+        assertEquals("later", w.sightings.first().sentence)
+        val s = w.sightings.last()
+        assertEquals("2026-12-09T11:20:00+01:00", s.id)
         assertEquals(7 to 1, s.at)
-        assertEquals("Chrome · zhihu.com", s.source!!.label)
+        assertEquals(Source("web", "zhihu.com", url = "https://www.zhihu.com/q"), s.source)
+        assertNull(w.sightings.first().source)
     }
 
-    @Test fun `source round trip`() {
-        val src = Source("file", "chengyu-reader.pdf", page = 4, path = "/sdcard/Eigenheim/chengyu-reader.pdf")
-        val back = WordList.parse(JSONObject().put("words", org.json.JSONArray().put(JSONObject()
-            .put("id", "zh:x").put("word", "x").put("sightings", org.json.JSONArray().put(JSONObject()
-                .put("id", "s").put("sentence", "x").put("src", WordList.sourceJson(src)))))))
-        assertEquals(src, back.single().sightings.single().source)
-        assertEquals("chengyu-reader.pdf · page 4", src.label)
+    @Test fun `sources round trip through the note's source text`() {
+        val file = Source("file", "chengyu-reader.pdf", page = 4, path = "/sdcard/Eigenheim/chengyu-reader.pdf")
+        assertEquals("[[chengyu-reader.pdf#page=4]]", WordList.sourceText(file))
+        assertEquals(file, WordList.sourceOf(WordList.sourceText(file), file.path))
+        assertEquals(Source("file", "notes.md"), WordList.sourceOf("[[notes.md]]", ""))
+        assertEquals(Source("app", "Telegram"), WordList.sourceOf(WordList.sourceText(Source("app", "Telegram")), null))
+        assertEquals("chengyu-reader.pdf · page 4", file.label)
+    }
+
+    @Test fun `dates are ISO 8601 with an offset, to the second`() {
+        assertTrue(Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})""").matches(WordList.now()))
     }
 
     @Test fun `word ids ignore case and spaces`() {

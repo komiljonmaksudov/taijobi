@@ -17,6 +17,11 @@ static fn_t op_fn(jint op) {
     case 6: return hanzi_decompose;
     case 7: return hanzi_get_strokes;
     case 8: return hanzi_words_merge;
+    case 9: return hanzi_notes_read;
+    case 10: return (fn_t)hanzi_note_save;
+    case 11: return (fn_t)hanzi_note_edit;
+    case 12: return (fn_t)hanzi_note_path;
+    case 13: return hanzi_notes_migrate;
     default: return 0;
     }
 }

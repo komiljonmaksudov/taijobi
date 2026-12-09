@@ -2,7 +2,7 @@
 //! MCP client) over stdio. MCP 2026-07-28 only: stateless, every request
 //! carries its version in `_meta`; no initialize handshake.
 //!
-//!   ~/Eigenheim/Taijobi/words/*.jsonl              word list (TAIJOBI_WORDS)
+//!   ~/Eigenheim/Taijobi/words/<lang>/<Word>.md     word notes (TAIJOBI_WORDS)
 //!   ~/Library/Application Support/taijobi/          device id + dictionaries (TAIJOBI_HOME)
 //!   ~/Eigenheim/Dictionaries/*.bin                  dictionaries you add yourself
 //!
@@ -187,7 +187,7 @@ fn unsupported(a: Allocator, id: []const u8, requested: ?[]const u8) ![]const u8
 }
 
 /// This Mac's device id, `mac-<8 hex>`, made on first start. It names the
-/// one word list file this process writes.
+/// Mac in `--check`; notes name their writer "Mac" (tools.zig).
 fn deviceId(io: Io, a: Allocator, state: []const u8) ![]const u8 {
     const path = try std.fs.path.join(a, &.{ state, "device" });
     if (Io.Dir.cwd().readFileAlloc(io, path, a, .limited(64))) |id| {

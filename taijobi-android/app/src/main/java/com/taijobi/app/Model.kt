@@ -83,8 +83,17 @@ data class Sighting(
 
 data class Word(
     val id: String, // "lang:word"
+    /** Last change, ms. */
     val t: Long,
     val word: String,
     val lang: String,
     val sightings: List<Sighting>,
+    /** The note, relative to words/: "de/Herz.md". */
+    val path: String = "",
+    /** Stub number: the order words were first saved in. */
+    val number: Int = 0,
+    val putAway: Boolean = false,
+    /** First saved, ms. */
+    val added: Long = 0,
+    val tags: List<String> = emptyList(),
 )

@@ -39,6 +39,7 @@ const std = @import("std");
 const json = std.json;
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
+const wordlist = @import("wordlist.zig");
 
 pub const Found = struct {
     added: []const u8 = "",
@@ -715,6 +716,144 @@ pub fn fromJson(comptime T: type, a: Allocator, input: []const u8) ?T {
     return json.parseFromSliceLeaky(T, a, input, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch null;
 }
 
+// --- Moving the JSONL word list to notes ---
+
+/// How a JSONL sighting's `src` is written as a note's `source`: a file as an
+/// Obsidian link ("[[book.pdf#page=3]]"), a web page as its URL, an app by name.
+/// The apps read it back the same way (WordList.kt `sourceOf`).
+pub fn sourceText(a: Allocator, src: json.Value) Allocator.Error![]const u8 {
+    if (src != .object) return "";
+    const o = src.object;
+    const str = struct {
+        fn get(obj: json.ObjectMap, k: []const u8) []const u8 {
+            const v = obj.get(k) orelse return "";
+            return if (v == .string) v.string else "";
+        }
+    }.get;
+    const kind = str(o, "kind");
+    const name = str(o, "name");
+    if (std.mem.eql(u8, kind, "file") and name.len > 0) {
+        if (o.get("page")) |p| if (p == .integer) return std.fmt.allocPrint(a, "[[{s}#page={d}]]", .{ name, p.integer });
+        return std.fmt.allocPrint(a, "[[{s}]]", .{name});
+    }
+    const url = str(o, "url");
+    if (url.len > 0) return url;
+    return name;
+}
+
+pub const Planned = struct { path: []const u8, note: Save };
+
+pub const Migration = struct {
+    notes: []const Planned,
+    /// Words and places in the JSONL list (a place saved twice counted once),
+    /// to compare with the notes after.
+    words: usize,
+    places: usize,
+};
+
+/// One Save per word that isn't deleted: its places in the order they were
+/// found, numbered by when each word was first saved. Dates are written in
+/// UTC ("Z"). reading and meaning are left for the caller to fill from the
+/// dictionaries.
+pub fn fromWordList(a: Allocator, m: *const wordlist.Merged) Allocator.Error!Migration {
+    const W = struct { id: []const u8, rec: *const wordlist.Record, first: i64, found: std.ArrayList(Found) = .empty, firsts: std.ArrayList(i64) = .empty };
+    var words: std.array_hash_map.String(W) = .empty;
+    for (m.words.keys(), m.words.values()) |id, *rec| {
+        if (rec.deleted()) continue;
+        const w = rec.get("word") orelse continue;
+        if (w != .string or w.string.len == 0) continue;
+        try words.put(a, id, .{ .id = id, .rec = rec, .first = rec.first });
+    }
+    var places: usize = 0;
+    for (m.sightings.values()) |*rec| {
+        if (rec.deleted()) continue;
+        const wid = rec.get("w") orelse continue;
+        if (wid != .string) continue;
+        const w = words.getPtr(wid.string) orelse continue;
+        const sentence = rec.get("sentence") orelse continue;
+        if (sentence != .string or sentence.string.len == 0) continue;
+        var f = Found{ .sentence = sentence.string, .device = rec.first_device };
+        if (rec.get("at")) |at| if (at == .array and at.array.items.len == 2 and at.array.items[0] == .integer and at.array.items[1] == .integer) {
+            f.at = .{ at.array.items[0].integer, at.array.items[1].integer };
+        };
+        if (rec.get("src")) |src| {
+            f.source = try sourceText(a, src);
+            if (src == .object) if (src.object.get("path")) |p| if (p == .string) {
+                f.path = p.string;
+            };
+        }
+        // The same place saved twice (an exported copy of a list, say) is one place.
+        if (hasPlace(w.found.items, f)) continue;
+        var buf: [32]u8 = undefined;
+        f.added = try a.dupe(u8, formatIso(&buf, rec.first, 0));
+        try w.found.append(a, f);
+        try w.firsts.append(a, rec.first);
+        w.first = @min(w.first, rec.first);
+        places += 1;
+    }
+
+    const list = words.values();
+    std.mem.sort(W, list, {}, struct {
+        fn lt(_: void, x: W, y: W) bool {
+            if (x.first != y.first) return x.first < y.first;
+            return std.mem.order(u8, x.id, y.id) == .lt;
+        }
+    }.lt);
+    var out: std.ArrayList(Planned) = .empty;
+    var taken: std.StringHashMapUnmanaged(void) = .empty;
+    for (list, 1..) |*w, number| {
+        // Places in the order they were found.
+        const idx = try a.alloc(usize, w.found.items.len);
+        for (idx, 0..) |*x, i| x.* = i;
+        std.mem.sort(usize, idx, w.firsts.items, struct {
+            fn lt(firsts: []const i64, x: usize, y: usize) bool {
+                return firsts[x] < firsts[y];
+            }
+        }.lt);
+        const found = try a.alloc(Found, idx.len);
+        for (idx, 0..) |x, i| found[i] = w.found.items[x];
+
+        const title = w.rec.get("word").?.string;
+        const lang0 = if (w.rec.get("lang")) |l| (if (l == .string) l.string else "") else "";
+        const short = if (lang0.len > 0) lang0 else w.id[0 .. std.mem.indexOfScalar(u8, w.id, ':') orelse 0];
+        const lang = if (std.mem.eql(u8, short, "zh")) "zh-Hans" else short;
+        var buf1: [32]u8 = undefined;
+        var buf2: [32]u8 = undefined;
+        var path = try notePath(a, lang, title);
+        var n: usize = 2;
+        while (taken.contains(path)) : (n += 1) {
+            const stem = try std.fmt.allocPrint(a, "{s} {d}", .{ title, n });
+            path = try notePath(a, lang, stem);
+        }
+        try taken.put(a, path, {});
+        try out.append(a, .{ .path = path, .note = .{
+            .title = title,
+            .lang = lang,
+            .now = try a.dupe(u8, formatIso(&buf2, w.rec.latest, 0)),
+            .device = w.rec.first_device,
+            .number = @intCast(number),
+            .added = try a.dupe(u8, formatIso(&buf1, w.first, 0)),
+            .changed = try a.dupe(u8, formatIso(&buf2, @max(w.rec.latest, lastOf(w.firsts.items)), 0)),
+            .found = found,
+        } });
+    }
+    return .{ .notes = out.items, .words = out.items.len, .places = places };
+}
+
+fn lastOf(xs: []const i64) i64 {
+    var m: i64 = 0;
+    for (xs) |x| m = @max(m, x);
+    return m;
+}
+
+/// `{"words":N,"places":M,"notes":[{"path","note":Save}]}`
+pub fn migrationJson(a: Allocator, mig: Migration) Allocator.Error![]const u8 {
+    var out: Writer.Allocating = .init(a);
+    var s: json.Stringify = .{ .writer = &out.writer, .options = .{ .emit_null_optional_fields = false } };
+    s.write(mig) catch return error.OutOfMemory;
+    return out.written();
+}
+
 // --- Reading the folder ---
 
 pub const File = struct { path: []const u8, data: []const u8 };
@@ -1135,4 +1274,42 @@ test "save from the JSON the apps send" {
     const e = fromJson(EditIn, a, "{\"text\":\"---\\ntitle: x\\n---\\n\",\"edit\":{\"now\":\"2026-12-09T12:00:00Z\",\"put_away\":true}}").?;
     try expectContains((try edit(a, e.text, e.edit)).?, "put_away: true\n");
     try testing.expectEqual(@as(?SaveIn, null), fromJson(SaveIn, a, "{\"note\":{}}"));
+}
+
+test "the JSONL list becomes one save per word, nothing lost" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const m = try wordlist.merge(a, &.{
+        .{ .device = "web-1", .data =
+        \\{"k":"w","id":"zh:画蛇添足","t":1765100000000,"set":{"word":"画蛇添足","lang":"zh"}}
+        \\{"k":"s","id":"s1","t":1765100000000,"set":{"w":"zh:画蛇添足","sentence":"再加就是画蛇添足。","at":[4,4],"src":{"kind":"file","name":"chengyu-reader.pdf","page":4}}}
+        \\{"k":"w","id":"de:herz","t":1765000000000,"set":{"word":"Herz","lang":"de"}}
+        \\{"k":"w","id":"de:weg","t":1765000000001,"set":{"word":"weg","lang":"de"}}
+        \\{"k":"w","id":"de:weg","t":1765000000002,"set":{"deleted":true}}
+        \\
+        },
+        .{ .device = "poco-2", .data =
+        \\{"k":"s","id":"s2","t":1765200000000,"set":{"w":"zh:画蛇添足","sentence":"second","src":{"kind":"web","name":"example.com","url":"https://example.com/a"}}}
+        \\{"k":"s","id":"s3","t":1765200000001,"set":{"w":"de:weg","sentence":"of a deleted word"}}
+        \\{"k":"s","id":"s4","t":1765200000002,"set":{"w":"zh:画蛇添足","sentence":"second","src":{"kind":"web","name":"example.com","url":"https://example.com/a"}}}
+        \\
+        },
+    });
+    const mig = try fromWordList(a, &m);
+    try testing.expectEqual(@as(usize, 2), mig.words);
+    try testing.expectEqual(@as(usize, 2), mig.places);
+    // Herz was saved first, so it is number 1.
+    try testing.expectEqualStrings("de/Herz.md", mig.notes[0].path);
+    try testing.expectEqual(@as(i64, 1), mig.notes[0].note.number);
+    const zh = mig.notes[1].note;
+    try testing.expectEqualStrings("zh/画蛇添足.md", mig.notes[1].path);
+    try testing.expectEqualStrings("zh-Hans", zh.lang);
+    try testing.expectEqualStrings("[[chengyu-reader.pdf#page=4]]", zh.found[0].source);
+    try testing.expectEqualStrings("https://example.com/a", zh.found[1].source);
+    try testing.expectEqualStrings("poco-2", zh.found[1].device);
+    try testing.expectEqualStrings("2025-12-07T09:33:20Z", zh.added);
+    const text = try save(a, null, zh);
+    try expectContains(text, "> 再加就是**画蛇添足**。\n> — [[chengyu-reader.pdf#page=4]] · 2025-12-07\n");
+    try expectContains(try migrationJson(a, mig), "\"words\":2,\"places\":2");
 }

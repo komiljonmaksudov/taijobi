@@ -19,7 +19,7 @@ Last updated 2026-12-09.
 
 **Sync is gone (2026-12-09).** `sync.taijobi.com`, `taijobi-sync-zig`, Web Push
 and the server MCP were removed; only the owner used them. Words move between
-devices as files in Eigenheim (`android.md`). Both web and iOS delete a
+devices as Markdown notes in Eigenheim (`android.md` › Word notes). Both web and iOS delete a
 leftover sync key on launch. Server backup (holds the raw key, keep it
 private): `~/Library/Application Support/taijobi/sync-backup-2026-12-09/`.
 

@@ -1110,6 +1110,23 @@ export fn hanzi_notes_read(buf_ptr: [*]const u8, buf_len: usize) ?[*]const u8 {
     return makeLengthPrefixed(out);
 }
 
+/// Move the JSONL word list to notes. Input: the JSONL files in the framing
+/// of hanzi_words_merge. Output: notes.migrationJson; the caller saves each
+/// note (hanzi_note_save, merging into a note already at that path).
+export fn hanzi_notes_migrate(buf_ptr: [*]const u8, buf_len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const files = wordlist.parseFraming(a, buf_ptr[0..buf_len]) catch {
+        setError("bad framing");
+        return null;
+    };
+    const m = wordlist.merge(a, files) catch return null;
+    const mig = notes.fromWordList(a, &m) catch return null;
+    const out = notes.migrationJson(a, mig) catch return null;
+    return makeLengthPrefixed(out);
+}
+
 /// {"text": existing note or null, "note": notes.Save} → the note's new text.
 export fn hanzi_note_save(ptr: [*]const u8, len: usize) ?[*]const u8 {
     var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);

@@ -7,13 +7,20 @@ It reads the same files as the Android app:
 
 | What | Where | Change with |
 |---|---|---|
-| Word list | `~/Eigenheim/Taijobi/words/*.jsonl` | `TAIJOBI_WORDS` |
+| Word list | `~/Eigenheim/Taijobi/words/<lang>/<Word>.md` | `TAIJOBI_WORDS` |
 | Built-in dictionaries | `~/Library/Application Support/taijobi/dictionaries/*.bin` | `TAIJOBI_DICTS` (`:`-separated) |
 | Your own `.bin` dictionaries | `~/Eigenheim/Dictionaries/` | `TAIJOBI_DICTS` |
 | This Mac's device id | `~/Library/Application Support/taijobi/device` | `TAIJOBI_HOME` |
 
-It writes only its own file, `words/mac-<id>.jsonl`, by appending to it.
-Eigenheim syncs that file to the phone.
+Each saved word is one Markdown note, the same notes the Android app writes
+and Obsidian opens. Saving a word again adds the new sentence to its note;
+removing a word deletes its note. A note is always rewritten whole (a hidden
+temp file, then a rename), so Eigenheim never syncs half of one. Conflict
+copies (`Herz (conflict from Poco, 2026-12-10).md`) are merged into the note
+and deleted on the next read.
+
+An old JSONL word list (`words/*.jsonl`) is turned into notes on the first
+read; once every note is checked, the JSONL files move to `Taijobi/archive/`.
 
 ## Build and set up
 

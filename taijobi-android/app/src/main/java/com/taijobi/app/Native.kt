@@ -86,12 +86,20 @@ object Native {
     /** Raw merge output (see WordList). */
     fun mergeWords(framed: ByteArray): String? =
         lock.withLock { call(8, framed)?.toString(Charsets.UTF_8) }
+
+    // Word notes (notes.zig). Each returns JSON or the note's text; null on bad input.
+    fun notesRead(framed: ByteArray): String? = lock.withLock { call(9, framed)?.toString(Charsets.UTF_8) }
+    fun noteSave(request: String): String? = json(10, request)
+    fun noteEdit(request: String): String? = json(11, request)
+    fun notePath(lang: String, title: String): String? =
+        json(12, JSONObject().put("lang", lang).put("title", title).toString())
+    fun notesMigrate(framed: ByteArray): String? = lock.withLock { call(13, framed)?.toString(Charsets.UTF_8) }
 }
 
 fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
-private fun JSONArray?.strings(): List<String> =
+fun JSONArray?.strings(): List<String> =
     if (this == null) emptyList() else List(length()) { getString(it) }
 
 private fun cedictHit(o: JSONObject) =

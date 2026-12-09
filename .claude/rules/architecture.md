@@ -8,7 +8,8 @@ libtaijobi/ (Zig + sqlite3.c amalgamation)
   src/lexicon.zig     add/remove words, enrichment     src/lang.zig      language detection
   src/cedict.zig, wiktdict.zig, decompose.zig, strokes.zig dictionary readers (binary search)
   src/segment.zig     Chinese sentence split           src/compound.zig  German compounds
-  src/wordlist.zig    word list (JSONL) merge, shared by Android and the Mac MCP
+  src/notes.zig       word notes (one .md per word), shared by Android and the Mac MCP
+  src/wordlist.zig    old JSONL word list merge, read only to migrate to notes
   → libtaijobi.wasm (web) · libtaijobi.a (iOS XCFramework) · libtaijobi.so (Android)
 
 taijobi-web/      Svelte 5 PWA; WASM on the main thread; SQLite + .bin files in OPFS
