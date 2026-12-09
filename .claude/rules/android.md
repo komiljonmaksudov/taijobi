@@ -140,18 +140,25 @@ meanings, splits or examples of its own.
 - "Ask when the Mac is back": queued; WorkManager (≥ 15 min) + notification.
 - Settings design's "API key · [PROVIDER]" row becomes "This phone · Gemma 4 E2B".
 
-## MCP on the Mac
+## MCP on the Mac (done 2026-12-09)
 
-`taijobi-mcp`, native Zig over stdio (Claude Desktop speaks stdio, so no
-`mcp-remote`). Reads `~/Eigenheim/Dictionaries` + `words/*.jsonl`, writes its
-own `mac-<id>.jsonl`. Tools: `lookup_word`, `split_sentence`, `search_words`,
-`get_word`, `add_word`, `remove_word`.
+`taijobi-mcp/`: native Zig over stdio, MCP 2026-07-28 only (the latest spec;
+`initialize` gets -32022 naming it). Claude Code 2.1.340 connects and calls
+tools (tested 2026-12-09); Claude Desktop not tested yet. Links libtaijobi
+like taijobi-sync-zig and calls the same exports as the app (`hanzi_search`,
+`hanzi_split_sentence`, `hanzi_split_compound`, `hanzi_decompose`,
+`hanzi_words_merge`, `hanzi_open_dict`). Reads `words/*.jsonl`, the built-in
+`.bin` files from `~/Library/Application Support/taijobi/dictionaries`, and
+`~/Eigenheim/Dictionaries`; appends only to its own `mac-<id>.jsonl`. Tools:
+`lookup_word`, `split_sentence`, `search_words`, `get_word`, `add_word`,
+`remove_word`. Word ids must equal Kotlin's `trim().lowercase()`
+(`text.zig`, tested). README has the setup.
 
 ## Order
 
 1. Plan ✅ 2. libtaijobi for Android + smoke test (画蛇添足, a German compound)
 3. App shell (Search, Word list, Settings sheet) 4. Entry + character page
-5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac
+5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac ✅
 8. Remove taijobi-sync-zig (ask first; also ends web/iOS sync).
 
 Installs on the user's phone: ask first, batch them. Smoke tests run on the

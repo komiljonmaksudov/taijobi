@@ -1,0 +1,57 @@
+# taijobi-mcp
+
+Your word list and dictionaries on the Mac, for Claude (or any MCP client).
+It runs over stdio and speaks MCP 2026-07-28 only.
+
+It reads the same files as the Android app:
+
+| What | Where | Change with |
+|---|---|---|
+| Word list | `~/Eigenheim/Taijobi/words/*.jsonl` | `TAIJOBI_WORDS` |
+| Built-in dictionaries | `~/Library/Application Support/taijobi/dictionaries/*.bin` | `TAIJOBI_DICTS` (`:`-separated) |
+| Your own `.bin` dictionaries | `~/Eigenheim/Dictionaries/` | `TAIJOBI_DICTS` |
+| This Mac's device id | `~/Library/Application Support/taijobi/device` | `TAIJOBI_HOME` |
+
+It writes only its own file, `words/mac-<id>.jsonl`, by appending to it.
+Eigenheim syncs that file to the phone.
+
+## Build and set up
+
+```sh
+cd taijobi-mcp && zig build -Doptimize=ReleaseSafe
+mkdir -p ~/Library/Application\ Support/taijobi/dictionaries
+cd ~/Library/Application\ Support/taijobi/dictionaries
+for f in cedict decomp dedict endict trdict; do curl -fO https://taijobi.com/data/$f.bin; done
+~/path/to/taijobi-mcp/zig-out/bin/taijobi-mcp --check
+```
+
+`--check` prints the device id, the number of words and the dictionaries it found.
+
+Claude Code:
+
+```sh
+claude mcp add taijobi -- ~/path/to/taijobi-mcp/zig-out/bin/taijobi-mcp
+```
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "taijobi": { "command": "/Users/you/path/to/taijobi-mcp/zig-out/bin/taijobi-mcp" } } }
+```
+
+## Tools
+
+- `lookup_word` returns the dictionary entries in all four languages, a German compound split, the parts of each Chinese character, and whether the word is already saved.
+- `split_sentence` returns the tokens; Chinese words get pinyin and English.
+- `search_words` searches the saved words by the word, the sentence or the source.
+- `get_word` returns one saved word with every sentence and source, plus its dictionary entry.
+- `add_word` saves a word with its sentence and source. It takes the language from the dictionary that has the word.
+- `remove_word` removes a word.
+
+Pinyin, meanings and splits come from the dictionaries, never from the model.
+The server's instructions say so to the client.
+
+## Test
+
+`zig build test` runs the id tests. The id must match the phone's
+`"$lang:${word.trim().lowercase()}"`.
