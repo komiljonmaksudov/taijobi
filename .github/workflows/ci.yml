@@ -29,6 +29,7 @@ jobs:
       libtaijobi: ${{ steps.filter.outputs.libtaijobi }}
       web: ${{ steps.filter.outputs.web }}
       sync: ${{ steps.filter.outputs.sync }}
+      mcp: ${{ steps.filter.outputs.mcp }}
       ios: ${{ steps.filter.outputs.ios }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -56,12 +57,63 @@ jobs:
               - 'libtaijobi/**'
               - 'taijobi-sync-zig/**'
               - '.github/workflows/ci.yml'
+            mcp:
+              - 'libtaijobi/**'
+              - 'taijobi-mcp/**'
+              - '.github/workflows/ci.yml'
             ios:
               - 'libtaijobi/**'
               - 'taijobi-ios/**'
               - 'scripts/build-ios.sh'
               - 'scripts/gen-xcodeproj.sh'
               - '.github/workflows/ci.yml'
+
+  # Repo rules as checks (scripts/check-repo.sh): header vs exports, no
+  # build outputs in git, zig fmt everywhere, and this push's commit messages.
+  repo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.17.1
+
+      - name: Repo checks
+        run: scripts/check-repo.sh
+
+      - name: Commit messages in this push
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: scripts/check-repo.sh --range "${{ github.event.before }}..${{ github.sha }}"
+
+  mcp:
+    needs: changes
+    if: needs.changes.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.17.1
+
+      - name: Download SQLite amalgamation
+        working-directory: libtaijobi/vendor
+        run: |
+          curl -fsSL https://www.sqlite.org/2026/sqlite-amalgamation-3520000.zip -o sqlite.zip
+          unzip -o sqlite.zip
+          cp sqlite-amalgamation-3520000/sqlite3.c sqlite3.c
+          cp sqlite-amalgamation-3520000/sqlite3.h sqlite3.h
+
+      - name: Unit tests (word ids)
+        working-directory: taijobi-mcp
+        run: zig build test
+
+      - name: Protocol test over stdio (MCP 2026-07-28, word list lines)
+        working-directory: taijobi-mcp
+        run: zig build && python3 test/protocol.py zig-out/bin/taijobi-mcp
 
   zig:
     needs: changes
@@ -72,7 +124,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
@@ -129,7 +181,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # The native server reuses libtaijobi's (gitignored) amalgamation.
       - name: Download SQLite amalgamation
@@ -166,7 +218,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 

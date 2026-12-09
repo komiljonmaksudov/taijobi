@@ -26,3 +26,15 @@ written by a big model and checked by hand. Teaches length and format, not facts
 Compare against the plain model on the same 4 questions + 20 new ones.
 Examples of people doing this: AnthonyFC/langlm-gguf (EuroLLM-1.7B, de/es),
 shawnwen-er/english-reader-grammar-1.5b-gguf (Qwen2.5-1.5B LoRA).
+
+## Dictionaries for the most-spoken languages (user, 2026-12-09: later)
+
+kaikki.org has a Wiktionary extract per language (English glosses), so
+`scripts/build-trdict.sh` generalises to one build per language. Start with the
+most-spoken ones (Spanish, French, Russian, Arabic, Hindi, Portuguese, Japanese,
+Korean, Italian, …). Needs first: a language code in the dictionary header (today
+each language has its own magic), and Unicode-correct text handling (NFC, case
+folding for every script, script detection), tested against Unicode's test files
+and against the phone's Java (`lowercase()` over every code point). zg (Zig,
+Unicode 18) is the candidate library; its build runs downloaded code, so read it
+before running.

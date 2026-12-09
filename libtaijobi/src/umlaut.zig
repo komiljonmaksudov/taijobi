@@ -19,11 +19,19 @@ pub const Variant = struct {
 const Swap = struct { from: []const u8, to: []const u8 };
 
 const SWAPS = [_]Swap{
-    .{ .from = "ae", .to = "ä" }, .{ .from = "oe", .to = "ö" }, .{ .from = "ue", .to = "ü" },
-    .{ .from = "Ae", .to = "Ä" }, .{ .from = "Oe", .to = "Ö" }, .{ .from = "Ue", .to = "Ü" },
+    .{ .from = "ae", .to = "ä" },
+    .{ .from = "oe", .to = "ö" },
+    .{ .from = "ue", .to = "ü" },
+    .{ .from = "Ae", .to = "Ä" },
+    .{ .from = "Oe", .to = "Ö" },
+    .{ .from = "Ue", .to = "Ü" },
     .{ .from = "ss", .to = "ß" },
-    .{ .from = "a", .to = "ä" },  .{ .from = "o", .to = "ö" },  .{ .from = "u", .to = "ü" },
-    .{ .from = "A", .to = "Ä" },  .{ .from = "O", .to = "Ö" },  .{ .from = "U", .to = "Ü" },
+    .{ .from = "a", .to = "ä" },
+    .{ .from = "o", .to = "ö" },
+    .{ .from = "u", .to = "ü" },
+    .{ .from = "A", .to = "Ä" },
+    .{ .from = "O", .to = "Ö" },
+    .{ .from = "U", .to = "Ü" },
 };
 
 pub const Variants = struct {

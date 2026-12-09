@@ -162,10 +162,14 @@ pub fn split(word: []const u8, is_word: IsWord) ?Split {
 // --- Tests ---
 
 const test_words = [_][]const u8{
-    "Bund",   "Verfassung", "Gericht", "Fern",   "Weh",    "Haus",   "Tür",
-    "Schlüssel", "Lese",    "Übung",   "Arbeit", "Platz",  "Wachs",  "Tube",
-    "Wach",   "Stube",      "Kinder",  "Garten", "Unter",  "Lagen",  "Unterlagen",
-    "Ei",     "Erdbeere", "Kind", "Zimmer", "Bett",   "Erd",     "Beere",
+    "Bund",     "Verfassung", "Gericht", "Fern",  "Weh",        "Haus",
+    "Tür",
+    "Schlüssel",
+    "Lese",
+    "Übung",
+    "Arbeit",   "Platz",      "Wachs",   "Tube",  "Wach",       "Stube",
+    "Kinder",   "Garten",     "Unter",   "Lagen", "Unterlagen", "Ei",
+    "Erdbeere", "Kind",       "Zimmer",  "Bett",  "Erd",        "Beere",
 };
 
 fn testIsWord(s: []const u8) bool {

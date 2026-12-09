@@ -981,7 +981,7 @@ fn hanzi_open_dict(path_ptr: [*]const u8, path_len: usize) callconv(.c) i32 {
         error.UnknownMagic => -4,
     };
     setDict(m.kind, m.data);
-    return @intFromEnum(m.kind);
+    return @backingInt(m.kind);
 }
 
 /// Native only: unload and unmap a dictionary kind (1–6).
@@ -993,7 +993,7 @@ fn hanzi_close_dict(kind: i32) callconv(.c) void {
 var mapped: [7][]const u8 = @splat(&.{});
 
 fn setDict(kind: native.Kind, data: []const u8) void {
-    const slot = &mapped[@intCast(@intFromEnum(kind))];
+    const slot = &mapped[@intCast(@backingInt(kind))];
     // Point the dictionary at the new data before unmapping the old.
     switch (kind) {
         .cedict => cedict.load(data.ptr, data.len),

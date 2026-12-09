@@ -56,14 +56,14 @@ pub fn mapFile(path: [:0]const u8) OpenError!Mapped {
     const data = bytes[0..size];
 
     const kind = kindFromMagic(data) orelse {
-        _ = c.munmap(@alignCast(@constCast(@ptrCast(ptr))), size);
+        _ = c.munmap(@ptrCast(@alignCast(@constCast(ptr))), size);
         return error.UnknownMagic;
     };
     return .{ .kind = kind, .data = data };
 }
 
 pub fn unmap(data: []const u8) void {
-    _ = c.munmap(@alignCast(@constCast(@ptrCast(data.ptr))), data.len);
+    _ = c.munmap(@ptrCast(@alignCast(@constCast(data.ptr))), data.len);
 }
 
 test "kindFromMagic" {
