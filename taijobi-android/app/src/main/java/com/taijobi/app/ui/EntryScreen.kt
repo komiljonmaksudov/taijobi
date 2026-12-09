@@ -208,7 +208,7 @@ private fun Blocks(e: Entry) {
     var lastDict: String? = null
     e.blocks.forEachIndexed { i, b ->
         val nextDict = e.blocks.getOrNull(i + 1)?.dictionary
-        if (b.reading != null && i > 0) Text(b.reading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        if (b.reading != null && i > 0 && b.reading != e.blocks[i - 1].reading) Text(b.reading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
         if (b.pos != null && (b.pos != e.blocks.getOrNull(i - 1)?.pos || lastDict != b.dictionary)) {
             Grey(b.pos, MaterialTheme.typography.labelLarge, Modifier.padding(top = 12.dp))
         }

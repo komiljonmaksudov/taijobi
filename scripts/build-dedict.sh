@@ -31,7 +31,7 @@ if [ ! -f "$COMBINED" ]; then
 fi
 
 echo "=== Compiling German dictionary ==="
-bun scripts/compile-wiktdict.ts "$COMBINED" "$OUTPUT" WKD3
+bun scripts/compile-wiktdict.ts "$COMBINED" "$OUTPUT" WKD4
 
 echo "=== Done ==="
 ls -lh "$OUTPUT"

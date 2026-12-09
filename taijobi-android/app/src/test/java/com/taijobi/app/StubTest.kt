@@ -38,4 +38,10 @@ class StubTest {
         assertEquals(0, w.copy(sightings = 4).punches)
         assertEquals(5, w.copy(number = 1, sightings = 40).punches)
     }
+
+    @Test fun articleFromGender() {
+        assertEquals("das", WiktGroup("n", emptyList(), gender = "n").article)
+        assertEquals("der/das", WiktGroup("n", emptyList(), gender = "m/n").article)
+        assertEquals(null, WiktGroup("v", emptyList()).article)
+    }
 }

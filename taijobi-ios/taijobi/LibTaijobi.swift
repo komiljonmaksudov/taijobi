@@ -254,8 +254,8 @@ final class LibTaijobi {
         var expectedMagic: [UInt8]? {
             switch self {
             case .cedict, .decomp, .strokes: return nil
-            case .endict: return [0x57, 0x4B, 0x45, 0x33] // "WKE3"
-            case .dedict: return [0x57, 0x4B, 0x44, 0x33] // "WKD3"
+            case .endict: return [0x57, 0x4B, 0x45, 0x34] // "WKE4"
+            case .dedict: return [0x57, 0x4B, 0x44, 0x34] // "WKD4"
             }
         }
     }

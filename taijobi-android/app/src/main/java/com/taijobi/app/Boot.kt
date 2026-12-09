@@ -30,6 +30,8 @@ object Boot {
         WordList.init(app)
         scope.launch {
             Dictionaries.reload(app)
+            // A dictionary format change (v4 added pronunciation and gender): fetch the new files.
+            DictScan.outdated(Downloads.dir(app)).takeIf { it.isNotEmpty() }?.let { Downloads.start(app, it) }
             WordList.reload()
             WordList.watch { pending?.cancel(); pending = scope.launch { delay(300); WordList.reload() } }
             ready = true

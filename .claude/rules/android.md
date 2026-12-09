@@ -56,7 +56,7 @@ artifact only), then `zig cc` builds the JNI shim `taijobi-jni.so` from
 - `object TaijobiJni { external fun … }` — every call returns a JSON string.
 - Dictionaries are **mmapped by path** (`hanzi_open_dict`), never copied
   through the Java heap (endict is 141 MB). Kind is detected by magic
-  (`CEDI`, `DCMP`, `STRK`, `WKE3`, `WKD3`), not file name.
+  (`CEDI`, `DCMP`, `STRK`, `WKE4`, `WKD4`), not file name.
 - Exports share one global `json_buf` → all native calls on one thread.
 
 ## Engine pieces new in Zig
@@ -96,7 +96,12 @@ queues kinds, reloads after each. Search shows "Chinese + German · 31 MB" when
 nothing is installed; English (141 MB) and Turkish are picked in Settings.
 A copy of a built-in kind in Eigenheim is listed but not used.
 
-Turkish (`trdict.bin`, magic `WKT3`, kind 6): kaikki.org Turkish extract,
+Format v4 (2026-12-09) adds pronunciation (IPA from kaikki `sounds`, the
+phonemic `/…/` form first) and noun gender (from the head line, "Herz n") per
+part of speech. A built-in file still in v3 is listed as "older format ·
+updating" and downloaded again at start (`DictScan.outdated`).
+
+Turkish (`trdict.bin`, magic `WKT4`, kind 6): kaikki.org Turkish extract,
 English glosses, `scripts/build-trdict.sh`. Keys store "İ" as "i" (JS lowercases
 it to i + U+0307); the app maps İ→i in queries. Android only for now.
 

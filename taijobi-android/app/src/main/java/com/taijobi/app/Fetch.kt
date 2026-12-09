@@ -80,9 +80,9 @@ object Downloads {
         Item(DictKind.CEDICT, "cedict", "CEDI", 8_833_791),
         Item(DictKind.DECOMP, "decomp", "DCMP", 812_283),
         Item(DictKind.STROKES, "strokes", "STRK", 9_418_787),
-        Item(DictKind.DEDICT, "dedict", "WKD3", 11_623_135),
-        Item(DictKind.ENDICT, "endict", "WKE3", 141_056_441),
-        Item(DictKind.TRDICT, "trdict", "WKT3", 4_678_526),
+        Item(DictKind.DEDICT, "dedict", "WKD4", 11_623_135),
+        Item(DictKind.ENDICT, "endict", "WKE4", 141_056_441),
+        Item(DictKind.TRDICT, "trdict", "WKT4", 4_678_526),
     )
 
     fun dir(c: Context) = File(c.filesDir, "dictionaries")

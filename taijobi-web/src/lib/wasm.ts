@@ -612,6 +612,10 @@ export interface DictPosGroup {
 	pos: string;
 	/** One-sentence etymology, plain text. Empty when missing. */
 	etymology: string;
+	/** Pronunciation as Wiktionary writes it ("/hɛrts/" or "[hɛʁt͡s]"). Empty when missing. */
+	ipa: string;
+	/** Noun gender: "m", "f", "n" or a list like "m/n". Empty when missing. */
+	gender: string;
 	senses: DictSense[];
 }
 

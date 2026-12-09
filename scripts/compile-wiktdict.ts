@@ -5,12 +5,12 @@
  *   bun scripts/compile-wiktdict.ts <input.jsonl> <output.bin> <magic>
  *
  * Example:
- *   bun scripts/compile-wiktdict.ts data/kaikki-en.jsonl taijobi-web/static/data/endict.bin WKE3
- *   bun scripts/compile-wiktdict.ts data/kaikki-de.jsonl taijobi-web/static/data/dedict.bin WKD3
- *   bun scripts/compile-wiktdict.ts data/kaikki-tr.jsonl taijobi-web/static/data/trdict.bin WKT3
+ *   bun scripts/compile-wiktdict.ts data/kaikki-en.jsonl taijobi-web/static/data/endict.bin WKE4
+ *   bun scripts/compile-wiktdict.ts data/kaikki-de.jsonl taijobi-web/static/data/dedict.bin WKD4
+ *   bun scripts/compile-wiktdict.ts data/kaikki-tr.jsonl taijobi-web/static/data/trdict.bin WKT4
  *
- * Binary format (v3):
- *   Header (8 bytes): magic (4 bytes, "WKE3" or "WKD3") + count: u32 LE
+ * Binary format (v4):
+ *   Header (8 bytes): magic (4 bytes, "WKE4", "WKD4" or "WKT4") + count: u32 LE
  *   Index  (count × 4 bytes): offset[i]: u32 LE — byte offset into entry table
  *
  *   Entry table — each entry, sorted by lowercase word (UTF-8 byte order):
@@ -20,6 +20,8 @@
  *     for each POS group:
  *       u8  pos_len, bytes pos                  (short label: "n", "v", "adj", …)
  *       u16 LE etymology_len, bytes etymology   (0 = none)
+ *       u8  ipa_len, bytes ipa                  (v4; "/hɛrts/" as Wiktionary writes it, 0 = none)
+ *       u8  gender_len, bytes gender            (v4; "m", "f", "n", "m/n", …; 0 = none)
  *       u8  sense_count
  *       for each sense (in original order):
  *         u8  tag_count
@@ -30,9 +32,9 @@
  *         u8  ant_count;  for each: u8 len, bytes
  *         u8  hyp_count;  for each: u8 len, bytes
  *
- * v2 (WKE2/WKD2) entries had no etymology/synonyms/antonyms/hypernyms — the
- * magic bump forces a re-download so stale OPFS caches don't silently render
- * with missing fields.
+ * v2 (WKE2/WKD2) entries had no etymology/synonyms/antonyms/hypernyms, v3 no
+ * pronunciation or gender. Each magic bump forces a re-download so stale
+ * caches don't silently render with missing fields.
  */
 
 import { createReadStream, writeFileSync } from "fs";
@@ -49,7 +51,8 @@ const MAX_POS_PER_WORD = 6;
 const MAX_SYNONYMS_PER_SENSE = 6;
 const MAX_ANTONYMS_PER_SENSE = 4;
 const MAX_HYPERNYMS_PER_SENSE = 4;
-const MAX_RELATION_LEN = 60; // any single synonym/antonym/hypernym word
+const MAX_RELATION_LEN = 60;
+const MAX_IPA_LEN = 80; // any single synonym/antonym/hypernym word
 
 // Short POS labels — kept stable across format versions so the UI can group on them.
 const POS_MAP: Record<string, string> = {
@@ -113,9 +116,16 @@ interface WiktSense {
 	form_of?: Array<{ word: string }>;
 }
 
+interface WiktSound {
+	ipa?: string;
+	tags?: string[];
+}
+
 interface WiktRawEntry {
 	word: string;
 	pos: string;
+	sounds?: WiktSound[];
+	head_templates?: Array<{ expansion?: string }>;
 	senses?: WiktSense[];
 	etymology_text?: string;
 	synonyms?: WiktRelation[];
@@ -135,6 +145,8 @@ interface CompiledSense {
 interface CompiledPos {
 	pos: string;
 	etymology: string;
+	ipa: string;
+	gender: string;
 	senses: CompiledSense[];
 }
 
@@ -160,6 +172,29 @@ function cleanEtymology(s: string | undefined): string {
 		return sentence.slice(0, MAX_ETYMOLOGY_LEN - 1) + "…";
 	}
 	return sentence;
+}
+
+/**
+ * The first phonemic transcription ("/hɛrts/"), else the first phonetic one
+ * ("[hɛʁt͡s]"), kept with its slashes or brackets so the two stay apart.
+ */
+export function pickIpa(sounds: WiktSound[] | undefined): string {
+	const all = (sounds ?? []).map((s) => s.ipa?.trim() ?? "").filter((s) => s && s.length <= MAX_IPA_LEN);
+	return all.find((s) => s.startsWith("/")) ?? all[0] ?? "";
+}
+
+/**
+ * Noun gender from the head line Wiktionary prints: "Herz n (weak, …)",
+ * "Joghurt m or n (…)". Only the letters right after the word count, so
+ * nothing is guessed. Returns "m", "f", "n" or a "/"-joined list; "" if none.
+ */
+export function pickGender(word: string, pos: string, heads: WiktRawEntry["head_templates"]): string {
+	if (pos !== "noun" && pos !== "name") return "";
+	const exp = heads?.[0]?.expansion ?? "";
+	if (!exp.startsWith(word)) return "";
+	const m = exp.slice(word.length).match(/^\s+([mfn](?:\s*(?:or|,|\/)\s*[mfn])*)(?=\s|$|\()/);
+	if (!m) return "";
+	return m[1].split(/\s*(?:or|,|\/)\s*/).filter((g, i, a) => a.indexOf(g) === i).join("/");
 }
 
 function pickExample(sense: WiktSense): string {
@@ -298,6 +333,8 @@ async function parseJsonlStream(inputPath: string): Promise<CompiledEntry[]> {
 
 		const pos = POS_MAP[raw.pos] ?? raw.pos?.slice(0, 4) ?? "";
 		const etymology = cleanEtymology(raw.etymology_text);
+		const ipa = pickIpa(raw.sounds);
+		const gender = pickGender(word, raw.pos, raw.head_templates);
 
 		// "İ".toLowerCase() is "i" + U+0307 (a combining dot), which no typed query
 		// matches; Turkish dotted capital I is plain i in the key.
@@ -316,9 +353,11 @@ async function parseJsonlStream(inputPath: string): Promise<CompiledEntry[]> {
 			}
 			// Keep the first non-empty etymology we saw for this (word, pos).
 			if (!existing.etymology && etymology) existing.etymology = etymology;
+			if (!existing.ipa && ipa) existing.ipa = ipa;
+			if (!existing.gender && gender) existing.gender = gender;
 		} else {
 			if (posMap.size >= MAX_POS_PER_WORD) continue;
-			posMap.set(pos, { pos, etymology, senses });
+			posMap.set(pos, { pos, etymology, ipa, gender, senses });
 		}
 	}
 
@@ -405,6 +444,8 @@ function encodeEntry(entry: CompiledEntry): Uint8Array {
 		pushBytes(pBytes);
 
 		pushLenPrefixed16(pg.etymology);
+		pushLenPrefixed8(pg.ipa);
+		pushLenPrefixed8(pg.gender);
 
 		const senses = pg.senses.slice(0, MAX_SENSES_PER_POS);
 		pushU8(senses.length);
@@ -482,7 +523,7 @@ function compileBinary(entries: CompiledEntry[], magic: string): Uint8Array {
 async function main() {
 	if (process.argv.length < 5) {
 		console.log("Usage: bun scripts/compile-wiktdict.ts <input.jsonl> <output.bin> <magic>");
-		console.log("  magic: WKE3 for English, WKD3 for German, WKT3 for Turkish (v3 format)");
+		console.log("  magic: WKE4 for English, WKD4 for German, WKT4 for Turkish (v4 format)");
 		process.exit(1);
 	}
 
@@ -494,8 +535,8 @@ async function main() {
 		console.error("Magic must be exactly 4 characters");
 		process.exit(1);
 	}
-	if (magic !== "WKE3" && magic !== "WKD3" && magic !== "WKT3") {
-		console.warn(`Magic ${magic} is non-standard. Expected WKE3, WKD3 or WKT3 for v3 format.`);
+	if (magic !== "WKE4" && magic !== "WKD4" && magic !== "WKT4") {
+		console.warn(`Magic ${magic} is non-standard. Expected WKE4, WKD4 or WKT4 for v4 format.`);
 	}
 
 	console.log(`Reading ${inputPath}…`);
@@ -509,4 +550,4 @@ async function main() {
 	console.log(`Written ${outputPath} (${sizeMB} MB, ${entries.length} entries)`);
 }
 
-main();
+if (import.meta.main) main();

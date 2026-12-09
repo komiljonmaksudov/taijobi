@@ -44,8 +44,18 @@ data class DictInfo(
 object DictScan {
     private val MAGIC = mapOf(
         "CEDI" to DictKind.CEDICT, "DCMP" to DictKind.DECOMP, "STRK" to DictKind.STROKES,
-        "WKE3" to DictKind.ENDICT, "WKD3" to DictKind.DEDICT, "WKT3" to DictKind.TRDICT,
+        "WKE4" to DictKind.ENDICT, "WKD4" to DictKind.DEDICT, "WKT4" to DictKind.TRDICT,
     )
+
+    /** Built-in kinds in an older format: listed as being updated, and downloaded again. */
+    private val OLD = mapOf("WKE3" to DictKind.ENDICT, "WKD3" to DictKind.DEDICT, "WKT3" to DictKind.TRDICT)
+
+    /** Kinds in [dir] (the app's own downloads) whose file is an older format. */
+    fun outdated(dir: File): List<DictKind> = dir.listFiles().orEmpty().filter { it.name.endsWith(".bin") }.mapNotNull { f ->
+        val head = ByteArray(4)
+        val n = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
+        if (n == 4) OLD[String(head, Charsets.US_ASCII)] else null
+    }
 
     /**
      * Everything in [dir] that is or looks like a dictionary, plus a MISSING row for each
@@ -84,6 +94,9 @@ object DictScan {
         val n = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
         val kind = if (n == 8) MAGIC[String(head, 0, 4, Charsets.US_ASCII)] else null
         if (kind == null) {
+            OLD[String(head, 0, 4, Charsets.US_ASCII)]?.let { old ->
+                return DictInfo("file:${f.name}", old, old.title, "older format · updating", DictState.UNREADABLE, f)
+            }
             return DictInfo("file:${f.name}", DictKind.UNKNOWN, f.name, "not a taijobi dictionary", DictState.UNREADABLE, f)
         }
         val count = (head[4].toLong() and 0xff) or (head[5].toLong() and 0xff shl 8) or

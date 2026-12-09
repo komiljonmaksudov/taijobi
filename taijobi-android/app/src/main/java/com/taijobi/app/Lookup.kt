@@ -41,7 +41,8 @@ object Lookup {
     }
 
     private fun wikt(e: WiktEntry, name: String) = e.groups.map { g ->
-        Block(name, null, POS[g.pos] ?: g.pos.ifBlank { null }, g.senses.map { s ->
+        val pos = listOfNotNull(POS[g.pos] ?: g.pos.ifBlank { null }, g.article).joinToString(" · ").ifEmpty { null }
+        Block(name, g.ipa.ifBlank { null }, pos, g.senses.map { s ->
             val tags = s.tags.filter { it.isNotBlank() }.joinToString(", ")
             Meaning(if (tags.isEmpty()) s.gloss else "($tags) ${s.gloss}", s.example)
         })

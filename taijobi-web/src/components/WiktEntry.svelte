@@ -3,6 +3,17 @@
 	import type { DictResult } from '$lib/wasm';
 
 	let { result }: { result: DictResult } = $props();
+
+	const ARTICLE: Record<string, string> = { m: 'der', f: 'die', n: 'das' };
+
+	/** "das", "der/das"; empty when the dictionary gives no gender. */
+	function article(gender: string | undefined): string {
+		return (gender ?? '')
+			.split('/')
+			.map((g) => ARTICLE[g])
+			.filter(Boolean)
+			.join('/');
+	}
 </script>
 
 <!--
@@ -20,6 +31,14 @@
 				>
 					{posLabel(group.pos)}
 				</span>
+				{#if article(group.gender)}
+					<span class="ml-1.5 text-[13px] font-medium text-slate-700 dark:text-slate-300">
+						{article(group.gender)}
+					</span>
+				{/if}
+				{#if group.ipa}
+					<span class="ml-1.5 text-[13px] text-slate-500 dark:text-slate-400">{group.ipa}</span>
+				{/if}
 			</div>
 
 			{#if group.etymology}

@@ -21,7 +21,7 @@ data/, scripts/   dictionary compilers (Bun) → *.bin; deployed to taijobi.com/
 - All logic is in libtaijobi; shells call exports that return JSON.
 - Exports share one global JSON buffer: call them from one thread.
 - Dictionaries are separate `.bin` files with a magic (`CEDI`, `DCMP`, `STRK`,
-  `WKE3`, `WKD3`, `WKT3`), downloaded on demand, never embedded in prod builds
+  `WKE4`, `WKD4`, `WKT4`), downloaded on demand, never embedded in prod builds
   (only `builtin.is_test` embeds them).
 - No server logic: the VPS serves static files.
 - `hanzi_add_lesson_to_pack` appends a lesson with `INSERT OR IGNORE`, so FSRS

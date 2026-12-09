@@ -33,9 +33,9 @@ pub fn kindFromMagic(head: []const u8) ?Kind {
     if (std.mem.eql(u8, m, "CEDI")) return .cedict;
     if (std.mem.eql(u8, m, "DCMP")) return .decomp;
     if (std.mem.eql(u8, m, "STRK")) return .strokes;
-    if (std.mem.eql(u8, m, "WKE3")) return .endict;
-    if (std.mem.eql(u8, m, "WKD3")) return .dedict;
-    if (std.mem.eql(u8, m, "WKT3")) return .trdict;
+    if (std.mem.eql(u8, m, "WKE4")) return .endict;
+    if (std.mem.eql(u8, m, "WKD4")) return .dedict;
+    if (std.mem.eql(u8, m, "WKT4")) return .trdict;
     return null;
 }
 
@@ -68,8 +68,8 @@ pub fn unmap(data: []const u8) void {
 
 test "kindFromMagic" {
     try std.testing.expectEqual(Kind.cedict, kindFromMagic("CEDI\x00\x00").?);
-    try std.testing.expectEqual(Kind.dedict, kindFromMagic("WKD3").?);
-    try std.testing.expectEqual(Kind.trdict, kindFromMagic("WKT3").?);
+    try std.testing.expectEqual(Kind.dedict, kindFromMagic("WKD4").?);
+    try std.testing.expectEqual(Kind.trdict, kindFromMagic("WKT4").?);
     // Stale v2 Wiktionary files must not load.
     try std.testing.expect(kindFromMagic("WKE2") == null);
     try std.testing.expect(kindFromMagic("CE") == null);

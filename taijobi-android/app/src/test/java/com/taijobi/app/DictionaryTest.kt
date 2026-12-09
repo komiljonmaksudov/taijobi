@@ -66,7 +66,7 @@ class DictionaryTest {
 
     @Test fun `taijobi files are found by magic, not by name`() {
         bin("whatever.bin", "CEDI", 124)
-        bin("dedict.bin", "WKD3")
+        bin("dedict.bin", "WKD4")
         val rows = DictScan.scan(tmp.root, emptyMap())
         assertEquals(setOf("taijobi:CEDICT", "taijobi:DEDICT"), rows.map { it.key }.toSet())
         assertTrue(rows.first { it.key == "taijobi:CEDICT" }.detail.contains("124 entries"))
@@ -87,6 +87,15 @@ class DictionaryTest {
         assertEquals(4, rows.size) // notes.txt is ignored
         bin("strokes.bin", "STRK")
         assertEquals(DictState.NEW, DictScan.scan(tmp.root, known).first { it.key == "taijobi:STROKES" }.state)
+    }
+
+    @Test fun `an older built-in format is listed as updating and queued again`() {
+        bin("dedict.bin", "WKD3")
+        bin("cedict.bin", "CEDI")
+        val row = DictScan.scan(tmp.root, emptyMap()).first { it.key == "file:dedict.bin" }
+        assertEquals(DictState.UNREADABLE, row.state)
+        assertEquals(DictKind.DEDICT, row.kind)
+        assertEquals(listOf(DictKind.DEDICT), DictScan.outdated(tmp.root))
     }
 
     @Test fun `two files of one kind - the second is flagged, not loaded`() {

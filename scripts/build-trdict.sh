@@ -32,7 +32,7 @@ if [ ! -f "$COMBINED" ]; then
 fi
 
 echo "=== Compiling Turkish dictionary ==="
-bun scripts/compile-wiktdict.ts "$COMBINED" "$OUTPUT" WKT3
+bun scripts/compile-wiktdict.ts "$COMBINED" "$OUTPUT" WKT4
 
 echo "=== Done ==="
 ls -lh "$OUTPUT"

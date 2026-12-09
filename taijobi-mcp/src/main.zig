@@ -33,9 +33,9 @@ const KINDS = [_]struct { magic: []const u8, name: []const u8 }{
     .{ .magic = "CEDI", .name = "Chinese (CC-CEDICT)" },
     .{ .magic = "DCMP", .name = "Chinese characters (Make Me a Hanzi)" },
     .{ .magic = "STRK", .name = "" }, // stroke order: drawn by the app, not needed here
-    .{ .magic = "WKE3", .name = "English (Wiktionary)" },
-    .{ .magic = "WKD3", .name = "German (Wiktionary)" },
-    .{ .magic = "WKT3", .name = "Turkish (Wiktionary)" },
+    .{ .magic = "WKE4", .name = "English (Wiktionary)" },
+    .{ .magic = "WKD4", .name = "German (Wiktionary)" },
+    .{ .magic = "WKT4", .name = "Turkish (Wiktionary)" },
 };
 
 const Server = struct {

@@ -8,7 +8,7 @@ data class StubData(
     val word: String,
     /** "zh" | "de" | "en" | "tr" */
     val lang: String,
-    /** IPA for Latin-script words, pinyin for Chinese; null when the dictionary has none. */
+    /** IPA as the dictionary writes it ("/hɛrts/"), pinyin for Chinese; null when there is none. */
     val reading: String? = null,
     /** Short part of speech as the dictionary gives it ("n", "v", "adj", …). */
     val pos: String? = null,

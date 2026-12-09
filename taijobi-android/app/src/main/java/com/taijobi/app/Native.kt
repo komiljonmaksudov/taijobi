@@ -105,6 +105,8 @@ private fun wiktEntry(o: JSONObject) = WiktEntry(
             senses = g.optJSONArray("senses").objects().map { s ->
                 WiktSense(s.optString("gloss"), s.optString("example"), s.optJSONArray("tags").strings())
             },
+            ipa = g.optString("ipa"),
+            gender = g.optString("gender"),
         )
     },
 )

@@ -6,7 +6,16 @@ data class CedictHit(val simplified: String, val pinyin: String, val english: St
 }
 
 data class WiktSense(val gloss: String, val example: String, val tags: List<String>)
-data class WiktGroup(val pos: String, val senses: List<WiktSense>)
+/**
+ * [ipa] as Wiktionary writes it ("/hɛrts/" or "[hɛʁt͡s]"), [gender] "m", "f", "n" or
+ * "m/n"; both empty when the dictionary has none.
+ */
+data class WiktGroup(val pos: String, val senses: List<WiktSense>, val ipa: String = "", val gender: String = "") {
+    /** "der", "die", "das" or "der/das" for a German noun. */
+    val article: String?
+        get() = gender.split("/").mapNotNull { mapOf("m" to "der", "f" to "die", "n" to "das")[it] }
+            .joinToString("/").ifEmpty { null }
+}
 data class WiktEntry(val word: String, val groups: List<WiktGroup>) {
     val firstGloss: String get() = groups.firstOrNull()?.senses?.firstOrNull()?.gloss.orEmpty()
 

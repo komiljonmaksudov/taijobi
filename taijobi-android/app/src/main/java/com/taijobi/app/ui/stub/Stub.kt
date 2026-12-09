@@ -140,7 +140,7 @@ private fun IssuedFace(data: StubData, c: StubColors) {
         data.reading?.let {
             Spacer(Modifier.height(6.dp))
             BasicText(
-                if (data.isCjk) it else "/$it/",
+                it,
                 style = TextStyle(fontFamily = StubFonts.serif, fontStyle = FontStyle.Italic, fontSize = 17.sp, color = c.muted, textAlign = TextAlign.Center),
             )
         }
@@ -154,7 +154,7 @@ private fun JustMetFace(data: StubData, c: StubColors) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             BasicText(data.word, style = TextStyle(fontFamily = StubFonts.serif, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = c.text))
             data.reading?.let {
-                BasicText(if (data.isCjk) it else "/$it/", style = TextStyle(fontFamily = StubFonts.serif, fontStyle = FontStyle.Italic, fontSize = 15.sp, color = c.muted))
+                BasicText(it, style = TextStyle(fontFamily = StubFonts.serif, fontStyle = FontStyle.Italic, fontSize = 15.sp, color = c.muted))
             }
         }
         Spacer(Modifier.height(10.dp))

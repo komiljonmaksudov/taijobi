@@ -1,7 +1,7 @@
 // Wiktionary dictionary lookup — binary search over compiled data.
 //
-// Binary format v3 (compiled by scripts/compile-wiktdict.ts):
-//   Header:  "WKE3"/"WKD3" magic (4 bytes) + count: u32 LE
+// Binary format v4 (compiled by scripts/compile-wiktdict.ts):
+//   Header:  "WKE4"/"WKD4"/"WKT4" magic (4 bytes) + count: u32 LE
 //   Offsets: count * u32 LE (byte offset into entry table)
 //   Per entry (sorted by lowercase word, UTF-8 byte order):
 //     u8  word_len, word bytes
@@ -9,6 +9,8 @@
 //     for each POS:
 //       u8  pos_len, pos bytes
 //       u16 LE etymology_len, etymology bytes      (v3 new)
+//       u8  ipa_len, ipa bytes                     (v4 new, "/hɛrts/")
+//       u8  gender_len, gender bytes               (v4 new, "m", "f", "n", "m/n")
 //       u8  sense_count
 //       for each sense:
 //         u8  tag_count
@@ -19,7 +21,7 @@
 //         u8  ant_count;  for each: u8 len, bytes  (v3 new)
 //         u8  hyp_count;  for each: u8 len, bytes  (v3 new)
 //
-// v1 ("WKEN"/"WKDE") and v2 ("WKE2"/"WKD2") formats are no longer parsed —
+// v1 ("WKEN"/"WKDE"), v2 ("WKE2"/"WKD2") and v3 ("WKE4"/…) are no longer parsed —
 // bumping the magic forces a re-download from /packs when users have a stale
 // OPFS-cached file. The `isLoaded` helpers validate the magic so the UI
 // reports "not installed" if the loaded slice is stale, instead of silently
@@ -64,15 +66,15 @@ pub fn unloadDe() void {
     de_data = &.{};
 }
 
-/// True only when a slice is loaded AND it carries the v3 magic. A stale v1
-/// or v2 cache (or any unrecognized bytes) reports false so the UI prompts a
+/// True only when a slice is loaded AND it carries the v4 magic. A stale
+/// older cache (or any unrecognized bytes) reports false so the UI prompts a
 /// re-install instead of silently returning empty lookups.
 pub fn isEnLoaded() bool {
-    return validMagic(en_data, "WKE3");
+    return validMagic(en_data, "WKE4");
 }
 
 pub fn isDeLoaded() bool {
-    return validMagic(de_data, "WKD3");
+    return validMagic(de_data, "WKD4");
 }
 
 fn validMagic(d: []const u8, magic: *const [4]u8) bool {
@@ -216,6 +218,11 @@ fn emitEntry(w: *JsonWriter, entry_bytes: []const u8) bool {
         const ety_len = r.u16val() orelse return false;
         const etymology = r.take(ety_len) orelse return false;
 
+        const ipa_len = r.u8val() orelse return false;
+        const ipa = r.take(ipa_len) orelse return false;
+        const gender_len = r.u8val() orelse return false;
+        const gender = r.take(gender_len) orelse return false;
+
         const sense_count = r.u8val() orelse return false;
 
         if (gi > 0) w.writeByte(',');
@@ -225,6 +232,12 @@ fn emitEntry(w: *JsonWriter, entry_bytes: []const u8) bool {
         w.writeByte(',');
         w.writeKey("etymology");
         w.writeJsonString(etymology);
+        w.writeByte(',');
+        w.writeKey("ipa");
+        w.writeJsonString(ipa);
+        w.writeByte(',');
+        w.writeKey("gender");
+        w.writeJsonString(gender);
         w.writeByte(',');
         w.writeKey("senses");
         w.writeByte('[');
@@ -286,9 +299,13 @@ fn extractFirstGloss(entry_bytes: []const u8) ?LookupHit {
     const p_len = r.u8val() orelse return null;
     _ = r.take(p_len) orelse return null;
 
-    // Skip etymology
+    // Skip etymology, pronunciation, gender
     const ety_len = r.u16val() orelse return null;
     _ = r.take(ety_len) orelse return null;
+    const ipa_len = r.u8val() orelse return null;
+    _ = r.take(ipa_len) orelse return null;
+    const gender_len = r.u8val() orelse return null;
+    _ = r.take(gender_len) orelse return null;
 
     const sense_count = r.u8val() orelse return null;
     if (sense_count == 0) return null;
@@ -373,28 +390,28 @@ fn searchIn(d: []const u8, magic: *const [4]u8, query: []const u8, max_results: 
 // --- Public EN/DE/TR API ---
 
 pub fn lookupEn(query: []const u8) ?LookupHit {
-    return lookupIn(en_data, "WKE3", query);
+    return lookupIn(en_data, "WKE4", query);
 }
 
 pub fn lookupDe(query: []const u8) ?LookupHit {
-    return lookupIn(de_data, "WKD3", query);
+    return lookupIn(de_data, "WKD4", query);
 }
 
 pub fn searchEn(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
-    return searchIn(en_data, "WKE3", query, max_results, buf);
+    return searchIn(en_data, "WKE4", query, max_results, buf);
 }
 
 pub fn searchDe(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
-    return searchIn(de_data, "WKD3", query, max_results, buf);
+    return searchIn(de_data, "WKD4", query, max_results, buf);
 }
 
 /// Turkish (kaikki.org, English glosses). Keys store "İ" as "i" (see compile-wiktdict.ts).
 pub fn lookupTr(query: []const u8) ?LookupHit {
-    return lookupIn(tr_data, "WKT3", query);
+    return lookupIn(tr_data, "WKT4", query);
 }
 
 pub fn searchTr(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
-    return searchIn(tr_data, "WKT3", query, max_results, buf);
+    return searchIn(tr_data, "WKT4", query, max_results, buf);
 }
 
 // --- Tests against a hand-compiled fixture.
@@ -402,13 +419,13 @@ pub fn searchTr(query: []const u8, max_results: u32, buf: []u8) ?[]const u8 {
 // To regenerate test_data/fixture_wikt.bin after format changes:
 //   bun scripts/compile-wiktdict.ts \
 //       libtaijobi/src/test_data/fixture_wikt.jsonl \
-//       libtaijobi/src/test_data/fixture_wikt.bin WKE3
+//       libtaijobi/src/test_data/fixture_wikt.bin WKE4
 //
 // Both the .jsonl source and the .bin output are checked in — the .bin so
 // tests have a stable input without bundling a JSONL parser into the test
 // binary, the .jsonl so the fixture is regeneratable.
 
-test "parses v3 format: bank merges noun + verb groups" {
+test "parses v4 format: bank merges noun + verb groups" {
     const fixture = @embedFile("test_data/fixture_wikt.bin");
     loadEn(fixture.ptr, fixture.len);
     defer unloadEn();
@@ -484,10 +501,24 @@ test "case-insensitive prefix search returns multiple hits" {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"word\":\"bank\"") != null);
 }
 
-test "stale v2 magic is rejected by isEnLoaded" {
-    const stale_v2 = [_]u8{ 'W', 'K', 'E', '2', 0, 0, 0, 0 };
-    loadEn(&stale_v2, stale_v2.len);
+test "stale v3 magic is rejected by isEnLoaded" {
+    const stale_v3 = [_]u8{ 'W', 'K', 'E', '3', 0, 0, 0, 0 };
+    loadEn(&stale_v3, stale_v3.len);
     defer unloadEn();
 
     try std.testing.expect(!isEnLoaded());
+}
+
+test "pronunciation and gender are emitted per POS group" {
+    const fixture = @embedFile("test_data/fixture_wikt.bin");
+    loadEn(fixture.ptr, fixture.len);
+    defer unloadEn();
+
+    var buf: [16 * 1024]u8 = undefined;
+    const bank = searchEn("bank", 5, &buf) orelse return error.SearchReturnedNull;
+    // The phonemic /…/ form wins over the phonetic […] one listed first.
+    try std.testing.expect(std.mem.indexOf(u8, bank, "\"ipa\":\"/bæŋk/\",\"gender\":\"\"") != null);
+
+    const herz = searchEn("herz", 5, &buf) orelse return error.SearchReturnedNull;
+    try std.testing.expect(std.mem.indexOf(u8, herz, "\"ipa\":\"/hɛrts/\",\"gender\":\"n\"") != null);
 }

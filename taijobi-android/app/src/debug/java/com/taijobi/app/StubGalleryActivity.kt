@@ -52,7 +52,7 @@ class StubGalleryActivity : ComponentActivity() {
 
     companion object {
         private val herz = StubData(
-            word = "Herz", lang = "de", reading = "hɛʁts", pos = "n", article = "das",
+            word = "Herz", lang = "de", reading = "/hɛʁts/", pos = "n", article = "das",
             total = 51, source = "Der Steppenwolf", place = "p. 34", date = "8 Dec 2026",
             sentence = "Er hörte sein Herz in der stillen Wohnung laut schlagen.", at = 14 to 4,
         )
@@ -65,15 +65,15 @@ class StubGalleryActivity : ComponentActivity() {
         )
         val worst = listOf(
             "Long compound" to StubData(
-                word = "Donaudampfschiffahrtsgesellschaft", lang = "de", reading = "ˈdoːnaʊ̯ˌdampfʃɪfaːɐ̯tsɡəˌzɛlʃaft", pos = "n", article = "die",
+                word = "Donaudampfschiffahrtsgesellschaft", lang = "de", reading = "/ˈdoːnaʊ̯ˌdampfʃɪfaːɐ̯tsɡəˌzɛlʃaft/", pos = "n", article = "die",
                 number = 41, total = 51, source = "de.wikipedia.org", placeLabel = "SITE", place = "wikipedia.org", date = "5 Dec 2026", sightings = 1,
                 parts = listOf("Donau", "dampf", "schiff", "fahrts", "gesellschaft"),
             ),
             "One character" to StubData(word = "了", lang = "zh", reading = "le", number = 3, total = 51, source = "小王子", place = "p. 9", date = "1 Dec 2026", sightings = 40),
             "Idiom" to StubData(word = "画蛇添足", lang = "zh", reading = "huà shé tiān zú", number = 12, total = 51, source = "围城 · 钱锺书", place = "p. 112", date = "3 Dec 2026", sightings = 2),
-            "No source" to StubData(word = "Fernweh", lang = "de", reading = "ˈfɛʁnˌveː", pos = "n", article = "das", number = 51, total = 51, date = "7 Dec 2026", sightings = 1),
-            "Turkish" to StubData(word = "kitap", lang = "tr", reading = "ciˈtap", pos = "n", number = 7, total = 51, source = "Türkçe A1, Ders 4", place = "p. 27", date = "2 Dec 2026", sightings = 3),
-            "English, just met" to StubData(word = "serendipity", lang = "en", reading = "ˌsɛɹənˈdɪpɪti", pos = "n", sentence = "Half the records in the shop were found by pure serendipity.", at = 48 to 11),
+            "No source" to StubData(word = "Fernweh", lang = "de", reading = "/ˈfɛʁnˌveː/", pos = "n", article = "das", number = 51, total = 51, date = "7 Dec 2026", sightings = 1),
+            "Turkish" to StubData(word = "kitap", lang = "tr", reading = "/ciˈtap/", pos = "n", number = 7, total = 51, source = "Türkçe A1, Ders 4", place = "p. 27", date = "2 Dec 2026", sightings = 3),
+            "English, just met" to StubData(word = "serendipity", lang = "en", reading = "/ˌsɛɹənˈdɪpɪti/", pos = "n", sentence = "Half the records in the shop were found by pure serendipity.", at = 48 to 11),
         )
     }
 }
