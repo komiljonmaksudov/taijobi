@@ -4,9 +4,7 @@
 # in CI). CI keeps building iOS + the GitHub Release.
 #
 # Usage:
-#   ./scripts/deploy-server.sh          # sync server + web app
-#   ./scripts/deploy-server.sh sync     # sync server only (sync.taijobi.com)
-#   ./scripts/deploy-server.sh web      # web app only (taijobi.com)
+#   ./scripts/deploy-server.sh web      # web app + its Caddy fragment (taijobi.com)
 #   ./scripts/deploy-server.sh data     # dictionary .bin files → /var/www/taijobi/data
 #
 # VPS defaults to the `wimg-vps` alias in ~/.ssh/config (the shared box that
@@ -18,11 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 VPS="${VPS:-wimg-vps}"
-WHAT="${1:-all}"
-# Ubuntu 24.04 on x86_64 (glibc 2.39). Without an explicit target zig builds a
-# Mac binary.
-SYNC_TARGET="x86_64-linux-gnu.2.39"
-SYNC_PORT=8092
+WHAT="${1:-web}"
 # What `data` ships lives in data/dist (gitignored): filled by `make data-fetch`
 # from the CI `dictionaries` artifact, else fetched from the live site so a
 # redeploy never changes a file users already have. Deliberately NOT
@@ -35,8 +29,8 @@ DICTS=(cedict decomp strokes endict dedict trdict)
 die() { echo "error: $1" >&2; exit 1; }
 
 case "$WHAT" in
-	all | web | sync | data) ;;
-	*) die "unknown target '$WHAT' (use: all, sync, web, data)" ;;
+	web | data) ;;
+	*) die "unknown target '$WHAT' (use: web, data)" ;;
 esac
 
 ssh -o ConnectTimeout=10 "$VPS" true || die "can't reach $VPS over SSH"
@@ -46,53 +40,6 @@ IP="$(ssh -G "$VPS" | awk '/^hostname /{print $2}')"
 # DNS switch the names still resolve to Cloudflare. -k because Caddy has no
 # cert for the name until DNS points here.
 probe() { curl -sSk -o /dev/null -m10 -w "$2 -> HTTP %{http_code}\n" --resolve "$1:443:$IP" "https://$1$2" || true; }
-
-deploy_sync() {
-	echo "==> Building taijobi-sync for $SYNC_TARGET"
-	(cd taijobi-sync-zig && zig build --release=safe -Dtarget="$SYNC_TARGET")
-	local bin=taijobi-sync-zig/zig-out/bin/taijobi-sync
-	file "$bin" | grep -q 'ELF 64-bit.*x86-64' || die "$bin is not a Linux x86_64 binary — refusing to ship it"
-
-	echo "==> Uploading binary, units, Caddy fragments"
-	# COPYFILE_DISABLE: keep macOS xattrs out of the archive (GNU tar warns).
-	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf - -C "$ROOT" \
-		infra/scripts/setup-server.sh \
-		infra/systemd/taijobi-sync.service \
-		infra/taijobi-sync.caddy \
-		infra/taijobi-web.caddy |
-		ssh "$VPS" 'rm -rf /root/taijobi-deploy && mkdir -p /root/taijobi-deploy && tar xzf - -C /root/taijobi-deploy'
-	scp -q "$bin" "$VPS:/usr/local/bin/taijobi-sync.new"
-
-	ssh "$VPS" SYNC_PORT="$SYNC_PORT" bash <<'REMOTE'
-set -euo pipefail
-cd /root/taijobi-deploy
-# Atomic swap — never leaves a half-written binary.
-chmod 0755 /usr/local/bin/taijobi-sync.new
-mv /usr/local/bin/taijobi-sync.new /usr/local/bin/taijobi-sync
-bash infra/scripts/setup-server.sh
-
-# The main Caddyfile serves other sites — only ever add fragments.
-mkdir -p /etc/caddy/conf.d
-install -m 0644 infra/taijobi-sync.caddy /etc/caddy/conf.d/taijobi-sync.caddy
-install -m 0644 infra/taijobi-web.caddy /etc/caddy/conf.d/taijobi-web.caddy
-grep -qF "import conf.d/*.caddy" /etc/caddy/Caddyfile ||
-	printf "\n# Per-service fragments\nimport conf.d/*.caddy\n" >>/etc/caddy/Caddyfile
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-install -m 0644 infra/systemd/taijobi-sync.service /etc/systemd/system/taijobi-sync.service
-systemctl daemon-reload
-systemctl enable --quiet taijobi-sync
-systemctl restart taijobi-sync
-systemctl reload caddy
-
-sleep 1
-curl -fsS "http://127.0.0.1:$SYNC_PORT/health" >/dev/null && echo "health: ok" || { journalctl -u taijobi-sync -n 20 --no-pager; exit 1; }
-echo -n "VAPID public key: "
-curl -fsS "http://127.0.0.1:$SYNC_PORT/push/vapid-public-key" || echo "(push disabled)"
-echo
-REMOTE
-	probe sync.taijobi.com /health
-}
 
 deploy_web() {
 	echo "==> Building web app"
@@ -107,6 +54,22 @@ deploy_web() {
 	# dictionaries are deployed separately and the build only has 3 of the 5.
 	rsync -az --delete --exclude '/data/' taijobi-web/build/ "$VPS:/var/www/taijobi/"
 	ssh "$VPS" 'chown -R caddy:caddy /var/www/taijobi 2>/dev/null || true'
+
+	# The main Caddyfile serves other sites: only ever touch our fragment, and
+	# put the old one back if the new one doesn't validate.
+	scp -q infra/taijobi-web.caddy "$VPS:/root/taijobi-web.caddy.new"
+	ssh "$VPS" bash <<'REMOTE'
+set -euo pipefail
+f=/etc/caddy/conf.d/taijobi-web.caddy
+if cmp -s /root/taijobi-web.caddy.new "$f"; then rm /root/taijobi-web.caddy.new; exit 0; fi
+cp -p "$f" /root/taijobi-web.caddy.prev 2>/dev/null || true
+install -m 0644 /root/taijobi-web.caddy.new "$f" && rm /root/taijobi-web.caddy.new
+if caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+	systemctl reload caddy && echo "Caddy fragment updated"
+else
+	cp -p /root/taijobi-web.caddy.prev "$f"; echo "new Caddy fragment invalid; kept the old one" >&2; exit 1
+fi
+REMOTE
 	probe taijobi.com /
 	probe taijobi.com /home
 }
@@ -131,8 +94,7 @@ deploy_data() {
 	ssh "$VPS" 'chown -R caddy:caddy /var/www/taijobi/data 2>/dev/null || true; ls -la /var/www/taijobi/data'
 }
 
-[[ "$WHAT" == all || "$WHAT" == sync ]] && deploy_sync
-[[ "$WHAT" == all || "$WHAT" == web ]] && deploy_web
+[[ "$WHAT" == web ]] && deploy_web
 [[ "$WHAT" == data ]] && deploy_data
 
 echo "==> Deployed ($WHAT) to $VPS"

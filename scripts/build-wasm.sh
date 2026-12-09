@@ -17,9 +17,6 @@ cp zig-out/bin/libtaijobi.wasm "$ROOT/taijobi-web/static/libtaijobi.wasm"
 echo "=== Copied to taijobi-web/static/libtaijobi.wasm ==="
 ls -lh "$ROOT/taijobi-web/static/libtaijobi.wasm"
 
-# (The compact -Dmcp=true WASM was for the Cloudflare Worker's MCP server; the
-# native taijobi-sync-zig links libtaijobi directly.)
-
 # Copy Chinese data files for local dev (vite serves static/data). What ships
 # to the VPS comes from data/dist instead — see scripts/deploy-server.sh.
 echo "=== Copying Chinese data files to static/data/ ==="

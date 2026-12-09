@@ -1,6 +1,6 @@
 # taijobi web app (static SvelteKit build) — a *fragment*, installed to
 # /etc/caddy/conf.d/taijobi-web.caddy and pulled in by `import conf.d/*.caddy`.
-# Never replaces the main /etc/caddy/Caddyfile; see taijobi-sync.caddy for why.
+# Never replaces the main /etc/caddy/Caddyfile: the box serves other sites too.
 #
 # Built by `bun run build` in taijobi-web/ (@sveltejs/adapter-static) and
 # uploaded to /var/www/taijobi by scripts/deploy-server.sh. Dictionary files

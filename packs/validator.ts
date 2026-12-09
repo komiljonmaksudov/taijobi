@@ -3,9 +3,9 @@
 // Imported by:
 //   scripts/generate-catalog.ts    — validatePack (strict): build-time gate
 //                                    on packs/official + packs/community
-//   taijobi-sync-zig/src/mcp.zig   — a Zig port of validatePackLenient for
-//                                    MCP install_pack (translation optional);
-//                                    keep the two in sync
+//
+// validatePackLenient (translation optional) was for the server MCP's
+// install_pack, removed with sync on 2026-12-09.
 //
 // Both variants throw on the first bad field with `path: reason`. They share
 // structure + regex rules; strict additionally requires translation non-empty.

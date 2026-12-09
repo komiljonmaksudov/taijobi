@@ -73,7 +73,7 @@ jobs:
         run: bun run check
 
   # Builds the web app as a release check and for the WASM artifact. Deploying
-  # it (and the sync server) is `make deploy` from a Mac to the Hetzner VPS —
+  # it is `make deploy` from a Mac to the Hetzner VPS —
   # no server SSH key in CI.
   build-web:
     needs: check

@@ -10,7 +10,6 @@ zig-cache
 
 # WASM (built artifacts — regenerate with scripts/build-wasm.sh)
 taijobi-web/static/libtaijobi.wasm
-taijobi-sync/libtaijobi-mcp.wasm
 
 # iOS build artifacts — regenerate with scripts/build-ios.sh
 libtaijobi/build-ios/
@@ -52,17 +51,12 @@ Thumbs.db
 # Skills lock (auto-generated)
 skills-lock.json
 
-# Sync worker node_modules
-taijobi-sync/node_modules
-
 # Docs output
 docs/taijobi-full.md
 
 # Claude Code worktrees — local-only scratch checkouts
 .claude/worktrees/
 
-# Native sync server local dev database
-taijobi-sync-zig/dev-sync.db*
 
 # Android build output (F-Droid builds from source: never commit .so files)
 libtaijobi/build-android/

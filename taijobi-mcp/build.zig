@@ -1,7 +1,7 @@
 const std = @import("std");
 
-// taijobi-mcp: the Mac's MCP server over stdio. Same linking as
-// taijobi-sync-zig: libtaijobi as a static lib without sqlite3.c, one SQLite
+// taijobi-mcp: the Mac's MCP server over stdio. Links libtaijobi as a
+// static lib without sqlite3.c, one SQLite
 // compiled into the exe (libtaijobi's db code references it even though the
 // tools here never open a database).
 

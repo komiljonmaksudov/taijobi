@@ -51,7 +51,7 @@ git ls-files | grep -E '\.(so|a|dylib|wasm|apk|aab|bin|jar|xcframework)$' |
 	while read -r f; do echo "check-repo: build output in git: $f" >&2; echo x; done | grep -q x && fail=1
 
 # 3. zig fmt in every Zig project.
-for dir in libtaijobi taijobi-sync-zig taijobi-mcp; do
+for dir in libtaijobi taijobi-mcp; do
 	out=$(cd "$dir" && zig fmt --check src build.zig 2>&1) || problem "zig fmt in $dir: $out"
 done
 
