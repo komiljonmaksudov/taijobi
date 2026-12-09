@@ -98,6 +98,19 @@ const void *hanzi_search(const void *query, size_t len);
    [u32 LE data_len][data]. Output: {"max_t","skipped","words":[…]} */
 const void *hanzi_words_merge(const void *buf, size_t len);
 
+/* Word notes (Eigenheim/Taijobi/words/<lang>/<Word>.md), notes.zig.
+   hanzi_notes_read: same framing as above, paths relative to words/.
+   Output: {"notes":[…],"writes":[{"path","text"}],"deletes":[…],"skipped":[…]};
+   apply writes, then deletes (conflict copies folded into their note).
+   hanzi_note_save: {"text": note or null, "note": {title, lang, now, device,
+   reading, meaning, tags, found, number, added, changed}} → the note's text.
+   hanzi_note_edit: {"text", "edit": {now, put_away, remove_found}} → text.
+   hanzi_note_path: {"lang","title"} → "de/Herz.md". */
+const void *hanzi_notes_read(const void *buf, size_t len);
+const void *hanzi_note_save(const char *json, size_t len);
+const void *hanzi_note_edit(const char *json, size_t len);
+const void *hanzi_note_path(const char *json, size_t len);
+
 /* Native only (Android): mmap a dictionary file by path; kind from its magic.
    Returns 1 cedict, 2 decomp, 3 strokes, 4 endict, 5 dedict, or <0 on error
    (-1 open, -2 empty, -3 mmap, -4 unknown magic, -5 path too long). */

@@ -25,6 +25,7 @@ const segment = @import("segment.zig");
 const compound = @import("compound.zig");
 const native = @import("native.zig");
 const wordlist = @import("wordlist.zig");
+const notes = @import("notes.zig");
 const umlaut = @import("umlaut.zig");
 
 // --- Fixed buffer allocator ---
@@ -1094,6 +1095,63 @@ export fn hanzi_words_merge(buf_ptr: [*]const u8, buf_len: usize) ?[*]const u8 {
     return makeLengthPrefixed(out);
 }
 
+/// Read the word notes. Input: repeated [u32 LE path_len][path][u32 LE
+/// data_len][data], paths relative to words/. Output: notes.folderJson.
+export fn hanzi_notes_read(buf_ptr: [*]const u8, buf_len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const files = notes.parseFraming(a, buf_ptr[0..buf_len]) catch {
+        setError("bad framing");
+        return null;
+    };
+    const f = notes.readFolder(a, files) catch return null;
+    const out = notes.folderJson(a, f) catch return null;
+    return makeLengthPrefixed(out);
+}
+
+/// {"text": existing note or null, "note": notes.Save} → the note's new text.
+export fn hanzi_note_save(ptr: [*]const u8, len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in = notes.fromJson(notes.SaveIn, a, ptr[0..len]) orelse {
+        setError("bad save json");
+        return null;
+    };
+    const out = notes.save(a, in.text, in.note) catch return null;
+    return makeLengthPrefixed(out);
+}
+
+/// {"text": note, "edit": notes.Edit} → the note's new text; null if text isn't a note.
+export fn hanzi_note_edit(ptr: [*]const u8, len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in = notes.fromJson(notes.EditIn, a, ptr[0..len]) orelse {
+        setError("bad edit json");
+        return null;
+    };
+    const out = (notes.edit(a, in.text, in.edit) catch return null) orelse {
+        setError("not a note");
+        return null;
+    };
+    return makeLengthPrefixed(out);
+}
+
+/// {"lang","title"} → "de/Herz.md", relative to words/.
+export fn hanzi_note_path(ptr: [*]const u8, len: usize) ?[*]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in = notes.fromJson(notes.PathIn, a, ptr[0..len]) orelse {
+        setError("bad path json");
+        return null;
+    };
+    const out = notes.notePath(a, in.lang, in.title) catch return null;
+    return makeLengthPrefixed(out);
+}
+
 comptime {
     if (!is_wasm) {
         @export(&hanzi_open_dict, .{ .name = "hanzi_open_dict" });
@@ -1120,5 +1178,6 @@ test {
     _ = @import("compound.zig");
     _ = @import("native.zig");
     _ = @import("wordlist.zig");
+    _ = @import("notes.zig");
     _ = @import("umlaut.zig");
 }
