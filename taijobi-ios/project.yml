@@ -63,10 +63,8 @@ targets:
         CFBundleIconName: AppIcon
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        # App Transport Security: prod (sync.taijobi.com) is HTTPS so the
-        # default policy is happy. Allow plain HTTP only for local dev
-        # against `wrangler dev` running on the Mac — production builds
-        # never see these hosts.
+        # App Transport Security: taijobi.com is HTTPS. Plain HTTP only for
+        # localhost during development.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSExceptionDomains:

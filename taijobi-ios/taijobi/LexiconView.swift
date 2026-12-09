@@ -10,12 +10,6 @@ import SwiftUI
 ///     CEDICT / Wiktionary hits the user hasn't saved yet
 struct LexiconView: View {
     @ObservedObject private var dict = DictionaryData.shared
-    /// Observed so the list re-fetches automatically when a WS broadcast
-    /// or HTTP pull lands new rows. Without this, real-time sync writes
-    /// into SQLite invisibly and the user has to leave + return to the
-    /// tab to see them.
-    @ObservedObject private var sync = SyncService.shared
-
     @State private var lexicon: [LexiconEntry] = []
     @State private var query = ""
     @State private var errorMessage: String?
@@ -81,7 +75,6 @@ struct LexiconView: View {
             }
             .navigationTitle("Wörter")
             .onAppear(perform: refresh)
-            .onChange(of: sync.dataVersion) { _, _ in refresh() }
         }
     }
 
