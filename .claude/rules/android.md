@@ -146,5 +146,8 @@ as a static lib and calls the same exports as the app (`hanzi_search`,
 5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac ✅
 8. Remove taijobi-sync-zig ✅ (2026-12-09: words exported first, server data backed up, service, Caddy rule and repo code removed).
 
+Checked on the user's Poco by the user, 2026-12-09: "it works fine" (icon, Ask
+prefill, lookup sheet, word file in Eigenheim).
+
 Installs on the user's phone: ask first, batch them. Smoke tests run on the
 emulator (`Medium_Phone_API_37.0`).
