@@ -27,6 +27,23 @@ Compare against the plain model on the same 4 questions + 20 new ones.
 Examples of people doing this: AnthonyFC/langlm-gguf (EuroLLM-1.7B, de/es),
 shawnwen-er/english-reader-grammar-1.5b-gguf (Qwen2.5-1.5B LoRA).
 
+## Models to watch (user, 2026-12-09: not now)
+
+Nothing built or tested; looked at their pages only.
+
+- **versorMT-EU10** (software-mansion, Hugging Face): 45M-parameter translation
+  model, 10 European languages, German↔English yes, Chinese and Turkish no.
+  86 MB int8 for ExecuTorch on CPU. Sentences only, never word meanings. Could be
+  one more Ask line, "Translate the sentence (offline)", once Chinese and Turkish
+  are covered or something lighter appears. Before that: read the "Software
+  Mansion AI License" on the weights (code is Apache 2.0); F-Droid would likely
+  flag it like Gemma.
+- **Cohere Transcribe 2 Nano** (CohereLabs, 2026-12-07): 450M-parameter speech
+  to text, Apache 2.0, 14 languages incl. German, English, Mandarin; no Turkish.
+  Earshot (rjwittams) runs it in the browser at ~290 MB (4-bit). GGUF ports
+  exist. Would fit an "audio" source kind later (a word heard in a podcast,
+  with its sentence and timestamp). No native Android build yet.
+
 ## Dictionaries for the most-spoken languages (user, 2026-12-09: later)
 
 kaikki.org has a Wiktionary extract per language (English glosses), so
