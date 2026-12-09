@@ -37,7 +37,7 @@ F-Droid builds from source on its own server, so from the start:
   pulls in before adding it; the Gemma weights (Gemma Terms of Use) are
   downloaded by the user at runtime, never bundled — expect an anti-feature
   label for that.
-- **The repo needs an OSI license** (none yet; the user decides which).
+- **License: MIT** (`LICENSE`, user, 2026-12-09, same as Eigenheim).
   sqlite3.c is public domain. Dictionary data isn't in the APK (downloaded at
   runtime), so CC BY-SA / LGPL data licenses don't bind the app; each row in
   Settings names its licence.
