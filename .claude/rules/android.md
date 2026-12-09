@@ -13,8 +13,8 @@ Design: `~/Desktop/Taijobi Design Files/Gramophone round 2026-12-07/`
   2026-12-07; wimg keeps its data in `filesDir` too). Dictionaries you add
   yourself (StarDict, …) go in `/sdcard/Eigenheim/Dictionaries`.
 - Context is the centre: every lookup and saved word keeps its sentence + source.
-- Ask: Ollama on the Mac by default, Gemma 4 E2B (LiteRT-LM) on the phone as
-  fallback. No API key, no cloud.
+- Ask: no chat in the app (changed 2026-12-07). Copy the prompt or open it in
+  ChatGPT / Claude; see "Ask" below.
 - **Facts never come from a model.** Pinyin, meanings, examples, splits come
   from the dictionaries + libtaijobi. The model only explains; its prompt gets
   the dictionary entry and the user's sentence.
@@ -113,7 +113,16 @@ On/off and "seen" are per-device app preferences, not in the synced folder.
 The wiktdict `.bin` files key headwords in lowercase, so the app capitalises
 German nouns and names from the dictionary's own POS.
 
-## Ask
+## Ask (changed 2026-12-07)
+
+**The built-in chat goes** (user, 2026-12-07: chatting in the app "is never gonna
+work good"). Instead an entry and a sentence get an "Ask" menu: Copy prompt,
+Open in ChatGPT, Open in Claude. The prompt (`Prompt` in `Ask.kt`, the part
+worth keeping) carries the word, the dictionary entry, the sentence and its
+source. Ollama, Gemma/LiteRT-LM, the `full`/`fdroid` flavors and the WorkManager
+queue leave with the chat. The new look comes from the design round in
+`~/Desktop/Taijobi Design Files/App round 2026-12-07/`. What follows is the old plan.
+
 
 Two build flavors: `full` links LiteRT-LM (Apache-2.0, but prebuilt `.so` from
 Google Maven) for the phone model; `fdroid` builds without it and Ask uses the
