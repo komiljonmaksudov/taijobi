@@ -137,6 +137,28 @@ fn genVapid(io: std.Io) !void {
     std.debug.print("public key (clients fetch it from GET /push/vapid-public-key): {s}\n", .{&vapid.public_b64});
 }
 
+/// One-off migration off this server: decrypt one key's rows from a copy of
+/// sync.db and print its lexicon as word list lines (stdout), with counts on
+/// stderr. The key is read from stdin so it lands in no argv, history or file.
+fn exportWords(gpa: std.mem.Allocator, io: std.Io, db_path: [:0]const u8) !void {
+    var in_buf: [4096]u8 = undefined;
+    var stdin = std.Io.File.stdin().reader(io, &in_buf);
+    const line = (try stdin.interface.takeDelimiter('\n')) orelse return error.NoKey;
+    const key = std.mem.trim(u8, line, " \r\t");
+    if (key.len == 0) return error.NoKey;
+
+    var store = try Store.open(db_path.ptr);
+    defer store.close();
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(gpa);
+    const c = try mcp.exportWords(gpa, &store, key, &out);
+    try std.Io.File.stdout().writeStreamingAll(io, out.items);
+    std.debug.print(
+        "rows {d}: lexicon {d} live + {d} deleted ({d} with context) -> {d} lines; not exported: {d} pack cards, {d} reviews\n",
+        .{ c.rows, c.lexicon_live, c.lexicon_deleted, c.with_context, c.lines, c.pack_cards, c.reviews },
+    );
+}
+
 pub fn main(init: std.process.Init.Minimal) !void {
     const gpa = std.heap.smp_allocator;
 
@@ -148,7 +170,16 @@ pub fn main(init: std.process.Init.Minimal) !void {
             defer gen_threaded.deinit();
             return genVapid(gen_threaded.io());
         }
-        std.debug.print("usage: taijobi-sync [gen-vapid]\n", .{});
+        if (std.mem.eql(u8, cmd, "export-words")) {
+            const db = args.next() orelse {
+                std.debug.print("usage: taijobi-sync export-words <copy of sync.db>  (sync key on stdin)\n", .{});
+                return error.MissingDatabase;
+            };
+            var threaded = std.Io.Threaded.init(gpa, .{});
+            defer threaded.deinit();
+            return exportWords(gpa, threaded.io(), db);
+        }
+        std.debug.print("usage: taijobi-sync [gen-vapid | export-words <db>]\n", .{});
         return error.UnknownCommand;
     }
 

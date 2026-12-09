@@ -31,6 +31,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addSqlite(b, exe);
+    exe.root_module.addImport("text", textModule(b, target, optimize));
     exe.root_module.linkLibrary(libtaijobi(b, target, optimize));
     nativeLibc(b, exe);
     b.installArtifact(exe);
@@ -68,10 +69,20 @@ pub fn build(b: *std.Build) void {
             }),
         });
         addSqlite(b, t);
+        t.root_module.addImport("text", textModule(b, target, optimize));
         t.root_module.linkLibrary(libtaijobi(b, target, optimize));
         nativeLibc(b, t);
         test_step.dependOn(&b.addRunArtifact(t).step);
     }
+}
+
+/// Word ids exactly as the Android app makes them; shared with taijobi-mcp.
+fn textModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("../taijobi-mcp/src/text.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 }
 
 /// libtaijobi as a static lib from its native root. No sqlite3.c here — the exe

@@ -26,6 +26,7 @@
 const std = @import("std");
 const store_mod = @import("store.zig");
 const Store = store_mod.Store;
+const word_id = @import("text");
 const Row = store_mod.Row;
 
 // --- libtaijobi C ABI (resolved at link time) ---
@@ -42,6 +43,8 @@ extern fn hanzi_get_lexicon() ?[*]const u8;
 extern fn hanzi_get_stats(days: u32) ?[*]const u8;
 extern fn hanzi_get_packs() ?[*]const u8;
 extern fn hanzi_add_word(word: [*]const u8, len: usize) ?[*]const u8;
+extern fn hanzi_remove_word(id: [*]const u8, len: usize) i32;
+extern fn hanzi_query(sql: [*]const u8, len: u32) ?[*]const u8;
 extern fn hanzi_review_card(id: [*]const u8, id_len: usize, rating: u8) i32;
 extern fn hanzi_install_pack(json: [*]const u8, len: usize) i32;
 extern fn hanzi_add_lesson_to_pack(pack_id: [*]const u8, pack_id_len: usize, lesson: [*]const u8, lesson_len: usize) i32;
@@ -664,6 +667,156 @@ fn writeBackChanges(s: *Session) !?[]u8 {
     try store_mod.appendRowsArrayJson(gpa, &bc, enc_rows.items);
     try bc.append(gpa, '}');
     return try bc.toOwnedSlice(gpa);
+}
+
+// --- one-off migration: the web lexicon into word list files ---
+
+/// What a key's synced data holds, so the export can be checked against it.
+pub const ExportCounts = struct {
+    rows: usize = 0,
+    lexicon_live: usize = 0,
+    lexicon_deleted: usize = 0,
+    with_context: usize = 0,
+    pack_cards: usize = 0,
+    reviews: usize = 0,
+    lines: usize = 0,
+};
+
+/// Decrypt `key`'s rows and write its web lexicon as word list lines
+/// (.claude/rules/android.md › "Word list format"): one `w` line per word with
+/// its real `updated_at` as `t`, `deleted` included, so the merge keeps the
+/// latest of the web and every other device. A card's free-form `context`
+/// becomes a sighting's source name. Packs and reviews have no place in the
+/// word list; they are counted so nothing is dropped silently.
+pub fn exportWords(gpa: std.mem.Allocator, store: *Store, key: []const u8, out: *std.ArrayList(u8)) !ExportCounts {
+    lib_spin.lock();
+    defer lib_spin.unlock();
+    if (hanzi_init(":memory:") != 0) return error.InitFailed;
+    defer hanzi_close();
+    var s = Session{ .gpa = gpa, .store = store, .key = key };
+    try loadKeyData(&s);
+
+    var c: ExportCounts = .{};
+    {
+        var pull: std.ArrayList(u8) = .empty;
+        defer pull.deinit(gpa);
+        try store.rowsSinceJson(gpa, key, 0, &pull);
+        const parsed = try std.json.parseFromSlice(std.json.Value, gpa, pull.items, .{});
+        defer parsed.deinit();
+        if (parsed.value.object.get("rows")) |rows| c.rows = rows.array.items.len;
+    }
+    const totals = try rawQuery(gpa, "SELECT (SELECT count(*) FROM cards WHERE source_type NOT IN ('lexicon', 'seed')), (SELECT count(*) FROM review_log)");
+    defer totals.deinit();
+    const t0 = totals.value.object.get("rows").?.array.items[0].array.items;
+    c.pack_cards = @intCast(t0[0].integer);
+    c.reviews = @intCast(t0[1].integer);
+
+    var offset: usize = 0;
+    while (true) : (offset += 500) {
+        const sql = try std.fmt.allocPrint(gpa, "SELECT word, language, COALESCE(context, ''), COALESCE(deleted, 0), updated_at FROM cards WHERE source_type = 'lexicon' ORDER BY updated_at, id LIMIT 500 OFFSET {d}", .{offset});
+        defer gpa.free(sql);
+        const page = try rawQuery(gpa, sql);
+        defer page.deinit();
+        const rows = page.value.object.get("rows").?.array.items;
+        for (rows) |row| {
+            const f = row.array.items;
+            const word = f[0].string;
+            const lang = f[1].string;
+            const context = f[2].string;
+            const deleted = f[3].integer != 0;
+            const t = f[4].integer;
+            if (deleted) c.lexicon_deleted += 1 else c.lexicon_live += 1;
+
+            var arena: std.heap.ArenaAllocator = .init(gpa);
+            defer arena.deinit();
+            const id = try word_id.wordId(arena.allocator(), lang, word);
+            try writeWordLine(gpa, out, "w", id, t, .{ .word = word, .lang = lang, .deleted = deleted });
+            c.lines += 1;
+            if (context.len > 0 and !deleted) {
+                c.with_context += 1;
+                const sid = try std.fmt.allocPrint(arena.allocator(), "web:{s}", .{id});
+                try writeWordLine(gpa, out, "s", sid, t, .{ .w = id, .sentence = "", .src = .{ .kind = "app", .name = context } });
+                c.lines += 1;
+            }
+        }
+        if (rows.len < 500) break;
+    }
+    return c;
+}
+
+fn rawQuery(gpa: std.mem.Allocator, sql: []const u8) !std.json.Parsed(std.json.Value) {
+    const res = (try dupResult(gpa, hanzi_query(sql.ptr, @intCast(sql.len)))) orelse return error.QueryFailed;
+    defer gpa.free(res);
+    return std.json.parseFromSlice(std.json.Value, gpa, res, .{});
+}
+
+fn writeWordLine(gpa: std.mem.Allocator, out: *std.ArrayList(u8), kind: []const u8, id: []const u8, t: i64, set: anytype) !void {
+    const line = try std.json.Stringify.valueAlloc(gpa, .{ .k = kind, .id = id, .t = t, .set = set }, .{});
+    defer gpa.free(line);
+    try out.appendSlice(gpa, line);
+    try out.append(gpa, '\n');
+}
+
+test "export: the web lexicon becomes word list lines, deletions included" {
+    const gpa = std.testing.allocator;
+    var store = try Store.open(":memory:");
+    defer store.close();
+    const key = "test-key-not-a-real-one-0123456789";
+
+    // Write an encrypted lexicon the way a client does: add words, remove one.
+    {
+        lib_spin.lock();
+        defer lib_spin.unlock();
+        try std.testing.expectEqual(@as(i32, 0), hanzi_init(":memory:"));
+        defer hanzi_close();
+        var s = Session{ .gpa = gpa, .store = &store, .key = key };
+        try loadKeyData(&s);
+        for ([_][]const u8{ "Herz", "Äpfel", "画蛇添足", "serendipity" }) |w| {
+            _ = hanzi_add_word(w.ptr, w.len) orelse return error.AddFailed;
+            hanzi_reset_alloc();
+        }
+        const ids = try rawQuery(gpa, "SELECT id FROM cards WHERE word = 'serendipity'");
+        defer ids.deinit();
+        const card = ids.value.object.get("rows").?.array.items[0].array.items[0].string;
+        try std.testing.expectEqual(@as(i32, 0), hanzi_remove_word(card.ptr, card.len));
+        hanzi_reset_alloc();
+        const bc = (try writeBackChanges(&s)) orelse return error.NothingWritten;
+        gpa.free(bc);
+    }
+
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(gpa);
+    const c = try exportWords(gpa, &store, key, &out);
+    try std.testing.expectEqual(@as(usize, 3), c.lexicon_live);
+    try std.testing.expectEqual(@as(usize, 1), c.lexicon_deleted);
+    try std.testing.expectEqual(@as(usize, 4), c.lines);
+
+    var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, out.items, "\n"), '\n');
+    var seen: usize = 0;
+    while (lines.next()) |line| {
+        const v = try std.json.parseFromSlice(std.json.Value, gpa, line, .{});
+        defer v.deinit();
+        const o = v.value.object;
+        const id = o.get("id").?.string;
+        const set = o.get("set").?.object;
+        try std.testing.expectEqualStrings("w", o.get("k").?.string);
+        try std.testing.expect(o.get("t").?.integer > 0);
+        const deleted = set.get("deleted").?.bool;
+        // The id is the card's language + Kotlin-style lowercase of the word.
+        const word = std.mem.sliceTo(id[std.mem.indexOfScalar(u8, id, ':').? + 1 ..], 0);
+        try std.testing.expectEqualStrings(set.get("lang").?.string, id[0..std.mem.indexOfScalar(u8, id, ':').?]);
+        try std.testing.expectEqual(std.mem.eql(u8, word, "serendipity"), deleted);
+        for ([_][]const u8{ "herz", "äpfel", "画蛇添足", "serendipity" }) |w| {
+            if (std.mem.eql(u8, word, w)) seen += 1;
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 4), seen);
+
+    // The wrong key decrypts nothing.
+    var none: std.ArrayList(u8) = .empty;
+    defer none.deinit(gpa);
+    const n = try exportWords(gpa, &store, "another-key-0123456789-abcdefgh", &none);
+    try std.testing.expectEqual(@as(usize, 0), n.lexicon_live + n.lexicon_deleted);
 }
 
 // --- response builders ---
