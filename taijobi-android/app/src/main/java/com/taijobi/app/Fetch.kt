@@ -77,12 +77,12 @@ object Downloads {
     data class Item(val kind: DictKind, val name: String, val magic: String, val bytes: Long)
 
     val items = listOf(
-        Item(DictKind.CEDICT, "cedict", "CEDI", 8_833_791),
+        Item(DictKind.CEDICT, "cedict", "CEDI", 8_859_260),
         Item(DictKind.DECOMP, "decomp", "DCMP", 812_283),
         Item(DictKind.STROKES, "strokes", "STRK", 9_418_787),
-        Item(DictKind.DEDICT, "dedict", "WKD4", 11_623_135),
-        Item(DictKind.ENDICT, "endict", "WKE4", 141_056_441),
-        Item(DictKind.TRDICT, "trdict", "WKT4", 4_678_526),
+        Item(DictKind.DEDICT, "dedict", "WKD4", 13_357_874),
+        Item(DictKind.ENDICT, "endict", "WKE4", 152_915_948),
+        Item(DictKind.TRDICT, "trdict", "WKT4", 4_955_711),
     )
 
     fun dir(c: Context) = File(c.filesDir, "dictionaries")
