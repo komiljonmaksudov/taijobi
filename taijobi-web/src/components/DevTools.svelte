@@ -10,18 +10,15 @@
 		type Pack,
 		type QueryResult,
 	} from '$lib/wasm';
-	import { syncWS } from '$lib/sync-ws.svelte';
-	import { getSyncKey, clearSyncKey, getLastSyncTimestamp } from '$lib/sync';
 	import { clearCache as clearChineseCache } from '$lib/dictionary-data';
 	import { featureStore } from '$lib/features.svelte';
 	import { devtoolsStore } from '$lib/devtools-store.svelte';
 	import { LS_SQL_HISTORY } from '$lib/config';
 
-	const TABS = ['info', 'wasm', 'sync', 'data', 'flags', 'sql'] as const;
+	const TABS = ['info', 'wasm', 'data', 'flags', 'sql'] as const;
 	const TAB_LABELS: Record<(typeof TABS)[number], string> = {
 		info: 'Info',
 		wasm: 'WASM',
-		sync: 'Sync',
 		data: 'Data',
 		flags: 'Flags',
 		sql: 'SQL',
@@ -275,7 +272,6 @@
 		} catch {
 			/* ignore */
 		}
-		clearSyncKey();
 		localStorage.clear();
 		window.location.reload();
 	}
@@ -456,44 +452,6 @@
 						{/if}
 					</div>
 				</div>
-			{:else if activeTab === 'sync'}
-				<div class="space-y-3 p-3">
-					<!-- WS Status -->
-					<div class="flex items-center gap-2">
-						{#if !getSyncKey()}
-							<span class="size-2 rounded-full bg-gray-400"></span>
-							<span class="text-[11px] font-semibold text-gray-500">Kein Sync-Schlüssel</span>
-						{:else if syncWS.connected}
-							<span class="size-2 rounded-full bg-green-500"></span>
-							<span class="text-[11px] font-semibold text-green-700">Verbunden</span>
-						{:else}
-							<span class="size-2 rounded-full bg-red-400"></span>
-							<span class="text-[11px] font-semibold text-red-600">Getrennt</span>
-						{/if}
-					</div>
-
-					<!-- Sync key info -->
-					{#if getSyncKey()}
-						<div class="rounded-lg bg-slate-50 px-3 py-2">
-							<div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-								Sync-Schlüssel
-							</div>
-							<div class="mt-0.5 font-mono text-[10px] text-slate-600">
-								{getSyncKey()?.slice(0, 8)}…
-							</div>
-						</div>
-					{/if}
-
-					<!-- Last sync -->
-					<div class="rounded-lg bg-slate-50 px-3 py-2">
-						<div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-							Letzte Sync
-						</div>
-						<div class="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
-							{relativeTime(getLastSyncTimestamp())}
-						</div>
-					</div>
-				</div>
 			{:else if activeTab === 'data'}
 				<div class="space-y-4 p-3">
 					<!-- OPFS Files -->
@@ -611,7 +569,7 @@
 												? 'localStorage leeren?'
 												: confirmAction === 'chinese'
 													? 'Chinese data cache löschen?'
-													: 'Alles zurücksetzen? (OPFS + localStorage + Sync)'}
+													: 'Alles zurücksetzen? (OPFS + localStorage)'}
 									</p>
 									<div class="flex gap-2">
 										<button
@@ -652,7 +610,7 @@
 									class="w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium text-red-600 transition-colors hover:bg-red-50"
 								>
 									Clear localStorage
-									<span class="text-slate-400">(Settings, Sync-Key)</span>
+									<span class="text-slate-400">(Settings)</span>
 								</button>
 								<button
 									onclick={() => {

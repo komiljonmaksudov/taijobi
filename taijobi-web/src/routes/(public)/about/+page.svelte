@@ -93,7 +93,7 @@
 		{
 			id: 'faq-rewrite',
 			q: 'Warum wurde Taijobi neu geschrieben?',
-			a: 'Das alte Taijobi war ein klassisches Web-Projekt: SvelteKit-Frontend, Supabase/PocketBase als Cloud-DB, Backend-API-Routes für jede Operation, Auth-System mit Konten und Sessions, Docker auf Fly.io, nur Japanisch mit englischer UI, und kein Offline-Modus. 765 Commits, davon das meiste Infrastruktur. Der Rewrite wurde irgendwann komplett zum Stillstand gebracht. Das neue Taijobi dreht das Modell um: libtaijobi (Zig) IST das Produkt, kompiliert zu WASM für Web und zu .a für iOS, alle Logik und SQLite lokal, OPFS statt Cloud-DB, Sync-Schlüssel statt Auth, Cloudflare Pages statt Docker, multi-language statt nur Japanisch, offline-first statt online-only. Die gleiche Architektur wie wimg — bewährt, nicht experimentell — und libhanzi/libtaijobi steht im Mittelpunkt, die UIs sind dünne Hüllen darüber.',
+			a: 'Das alte Taijobi war ein klassisches Web-Projekt: SvelteKit-Frontend, Supabase/PocketBase als Cloud-DB, Backend-API-Routes für jede Operation, Auth-System mit Konten und Sessions, Docker auf Fly.io, nur Japanisch mit englischer UI, und kein Offline-Modus. 765 Commits, davon das meiste Infrastruktur. Der Rewrite wurde irgendwann komplett zum Stillstand gebracht. Das neue Taijobi dreht das Modell um: libtaijobi (Zig) IST das Produkt, kompiliert zu WASM für Web und zu .a für iOS, alle Logik und SQLite lokal, OPFS statt Cloud-DB, kein Konto statt Auth, Cloudflare Pages statt Docker, multi-language statt nur Japanisch, offline-first statt online-only. Die gleiche Architektur wie wimg — bewährt, nicht experimentell — und libhanzi/libtaijobi steht im Mittelpunkt, die UIs sind dünne Hüllen darüber.',
 		},
 		{
 			id: 'faq-fsrs',
@@ -108,12 +108,12 @@
 		{
 			id: 'faq-sicherheit',
 			q: 'Sind meine Daten sicher?',
-			a: 'Ja. Alle Karten, Reviews und Pakete liegen in einer lokalen SQLite-Datenbank im OPFS deines Browsers. Sync ist optional und Ende-zu-Ende verschlüsselt mit XChaCha20-Poly1305 — der Server sieht nur Chiffretext.',
+			a: 'Ja. Alle Karten, Reviews und Pakete liegen in einer lokalen SQLite-Datenbank im OPFS deines Browsers. Es gibt keinen Server: nichts verlässt dein Gerät.',
 		},
 		{
 			id: 'faq-offline',
 			q: 'Funktioniert Taijobi offline?',
-			a: 'Ja, vollständig. Taijobi ist eine PWA und kann installiert werden. WASM, alle Wörterbücher (CEDICT, Strichfolge, Zerlegung, Wiktionary EN/DE) und deine Datenbank liegen lokal. Sync ist optional und braucht nur dann Internet, wenn du mehrere Geräte verbinden willst.',
+			a: 'Ja, vollständig. Taijobi ist eine PWA und kann installiert werden. WASM, alle Wörterbücher (CEDICT, Strichfolge, Zerlegung, Wiktionary EN/DE) und deine Datenbank liegen lokal.',
 		},
 		{
 			id: 'faq-pakete',
@@ -154,21 +154,6 @@
 			id: 'faq-vorziehen',
 			q: 'Was ist „Vorziehen"?',
 			a: 'Wenn du alle fälligen Karten geübt hast, bietet Taijobi dir Karten an, die in den nächsten 24 Stunden fällig wären. Reviews zählen normal in FSRS — perfekt für leere Pausen, in denen du noch ein paar Minuten Zeit hast.',
-		},
-		{
-			id: 'faq-sync',
-			q: 'Wie synchronisiere ich zwischen Geräten?',
-			a: 'So richtest du Sync ein:\n\n• Einstellungen → Sync → Schlüssel generieren\n• Schlüssel kopieren und auf dem zweiten Gerät einfügen\n• Änderungen werden in Echtzeit per WebSocket synchronisiert\n\nAlles Ende-zu-Ende verschlüsselt mit XChaCha20-Poly1305 — der Server sieht nur Chiffretext. Kein Konto, kein Passwort — der Schlüssel ist deine Identität. Ohne Sync funktioniert alles lokal weiter.',
-		},
-		{
-			id: 'faq-mcp',
-			q: 'Kann ich Taijobi mit Claude verbinden?',
-			a: 'Taijobi hat einen MCP-Server (Model Context Protocol), über den KI-Agenten dein Lexikon abfragen und ändern können.\n\nVerfügbare Tools:\n\n• Fällige Karten anzeigen, suchen und bewerten\n• Wörter zum Lexikon hinzufügen\n• Statistiken und Streak lesen\n• Pakete auflisten und neue installieren\n• Lektionen in bestehende Pakete ergänzen (für „Ach, ich habe noch ein paar Wörter vergessen…")\n\nDer Server spricht ausschließlich die aktuelle MCP-Version 2026-07-28: Endpunkt `https://sync.taijobi.com/mcp`, Authentifizierung mit `Authorization: Bearer <dein Sync-Schlüssel>` — die gleiche Ende-zu-Ende-Verschlüsselung wie beim Geräte-Sync.\n\nClaude Desktop wird derzeit nicht unterstützt: Sein Connector (`mcp-remote`) verwendet noch die ältere Protokollversion. Sobald er 2026-07-28 spricht, funktioniert die Verbindung ohne Änderung an Taijobi.',
-		},
-		{
-			id: 'faq-benachrichtigungen',
-			q: 'Benachrichtigungen kommen nicht an — was tun?',
-			a: 'Taijobi nutzt Web-Push-Benachrichtigungen. Damit sie ankommen, muss dein Betriebssystem dem Browser bzw. der PWA erlauben, Benachrichtigungen zu senden.\n\nSo aktivierst du es pro Plattform:\n\n• macOS: Systemeinstellungen → Mitteilungen → [Chrome/Safari/Edge] → „Mitteilungen erlauben" aktivieren. Prüfe auch, dass kein Fokus-Modus aktiv ist.\n• iOS (16.4+): Die App muss als PWA installiert sein (Teilen → „Zum Home-Bildschirm"). Danach: Einstellungen → Mitteilungen → Taijobi → erlauben.\n• Windows: Einstellungen → System → Benachrichtigungen → [Chrome/Edge] → Ein.\n• Android: Einstellungen → Apps → [Chrome/Browser] → Benachrichtigungen → erlauben. Oder: lange auf das App-Icon drücken → App-Info → Benachrichtigungen.\n\nWenn alles erlaubt ist und trotzdem nichts kommt:\n\n• Einstellungen → Benachrichtigungen → Streak-Erinnerung aus- und wieder einschalten (setzt das Push-Abo neu).\n• Seite neu laden und Berechtigung erneut erteilen.',
 		},
 		{
 			id: 'faq-shortcuts',
@@ -289,10 +274,9 @@
 		<h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Datenschutz im Detail</h3>
 		{#each [
 			{ icon: '🔒', title: 'Lokal gespeichert', desc: 'SQLite im OPFS deines Browsers. Kein Cloud-Konto nötig.' },
-			{ icon: '🔐', title: 'Ende-zu-Ende verschlüsselt', desc: 'Sync nutzt XChaCha20-Poly1305. Der Server sieht nur Chiffretext.' },
 			{ icon: '📚', title: 'Wörterbücher embedded', desc: 'CEDICT & Wiktionary laufen lokal in WASM. Keine API-Calls.' },
 			{ icon: '🚫', title: 'Kein Tracking', desc: 'Keine Analytics, keine Telemetrie, kein Google.' },
-			{ icon: '👤', title: 'Kein Account', desc: 'Kein Passwort, keine E-Mail. Sync-Schlüssel ist die Identität.' },
+			{ icon: '👤', title: 'Kein Account', desc: 'Kein Passwort, keine E-Mail, kein Server.' },
 			{ icon: '⚡', title: 'Library is the product', desc: 'libtaijobi (Zig) trägt die Logik. Web ist nur ein Renderer.' },
 		] as item (item.title)}
 			<div class="flex items-start gap-3">

@@ -1,6 +1,6 @@
 /**
  * Reactive data store over libtaijobi WASM.
- * Methods auto-invalidate when bump() is called (sync receive or local mutations).
+ * Methods auto-invalidate when bump() is called (local mutations).
  * Pages use: `let cards = $derived(data.dueCards())` — no void hacks.
  */
 import {

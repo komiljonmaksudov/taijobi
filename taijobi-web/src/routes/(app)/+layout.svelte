@@ -12,14 +12,13 @@
 	import Translate from '$lib/icons/Translate.svelte';
 	import './layout.css';
 	import { init, isReady, setOnDataChanged } from '$lib/wasm';
+	import { LS_RETIRED_SYNC } from '$lib/config';
 	import { onMount, onDestroy } from 'svelte';
-	import { connectSync, disconnectSync, isSyncEnabled } from '$lib/sync';
 	import { data } from '$lib/data.svelte';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { onboardingStore } from '$lib/onboarding.svelte';
 	import { streakBannerStore } from '$lib/streak-banner.svelte';
-	import { pushStore } from '$lib/push.svelte';
 	import { recentCharsStore } from '$lib/recent-chars.svelte';
 	import Download from '$lib/icons/Download.svelte';
 	import { downloadStore } from '$lib/download-state.svelte';
@@ -68,6 +67,8 @@
 	// cold start at start_url (/home). If we have a saved last-route from
 	// before the eviction, redirect there before the user sees /home blink.
 	onMount(async () => {
+		// sync.taijobi.com is gone (2026-12-09); its key could decrypt the server's copy.
+		for (const k of LS_RETIRED_SYNC) localStorage.removeItem(k);
 		try {
 			const isColdBoot = !sessionStorage.getItem(SS_BOOTED);
 			sessionStorage.setItem(SS_BOOTED, '1');
@@ -89,10 +90,7 @@
 			onboardingStore.init();
 			streakBannerStore.init();
 			recentCharsStore.init();
-			pushStore.init();
-			pushStore.heartbeat();
 			setOnDataChanged(() => queueMicrotask(() => data.bump()));
-			if (isSyncEnabled()) connectSync();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to initialize';
 			console.error('[taijobi] init error:', e);
@@ -102,7 +100,6 @@
 	});
 
 	onDestroy(() => {
-		disconnectSync();
 		if (typeof window !== 'undefined') {
 			window.removeEventListener('keydown', onKeydown);
 			document.removeEventListener('visibilitychange', persistRouteOnHide);
@@ -535,9 +532,9 @@
 						<div class="mx-auto flex size-16 items-center justify-center rounded-2xl bg-primary/10">
 							<Sync class="text-primary" style="font-size: 36px" />
 						</div>
-						<h3 class="mt-4 text-xl font-bold text-slate-900 dark:text-slate-100">Offline & Sync</h3>
+						<h3 class="mt-4 text-xl font-bold text-slate-900 dark:text-slate-100">Offline</h3>
 						<p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-							Funktioniert komplett offline. Optional: mehrere Geräte über einen Sync-Schlüssel verbinden — kein Konto nötig.
+							Funktioniert komplett offline. Deine Daten bleiben auf diesem Gerät — kein Konto, kein Server.
 						</p>
 					</div>
 				{:else}

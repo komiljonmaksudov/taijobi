@@ -112,31 +112,6 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 		keywords: ['vorziehen', 'pull', 'forward', 'upcoming']
 	},
 	{
-		id: 'faq-sync',
-		q: 'Wie synchronisiere ich zwischen Geräten?',
-		keywords: ['sync', 'synchronisieren', 'geräte', 'schlüssel']
-	},
-	{
-		id: 'faq-mcp',
-		q: 'Kann ich Taijobi mit Claude verbinden?',
-		keywords: ['mcp', 'claude', 'ai', 'desktop', 'tool', 'agent']
-	},
-	{
-		id: 'faq-benachrichtigungen',
-		q: 'Benachrichtigungen kommen nicht an — was tun?',
-		keywords: [
-			'notification',
-			'benachrichtigung',
-			'push',
-			'streak',
-			'erlauben',
-			'macos',
-			'ios',
-			'android',
-			'windows'
-		]
-	},
-	{
 		id: 'faq-shortcuts',
 		q: 'Gibt es Tastenkürzel?',
 		keywords: ['shortcuts', 'tastenkürzel', 'keyboard', 'vim']

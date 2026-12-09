@@ -109,7 +109,7 @@
 			<h3 class="mb-2 text-lg font-extrabold text-slate-900 dark:text-slate-100">Offline-first</h3>
 			<p class="text-sm leading-relaxed text-slate-500 dark:text-slate-400">
 				Alles läuft lokal. SQLite im Browser, OPFS-Speicher.
-				Funktioniert ohne Internet. Sync optional.
+				Funktioniert ohne Internet. Kein Server, kein Konto.
 			</p>
 		</div>
 	</section>

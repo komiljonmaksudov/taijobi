@@ -7,7 +7,6 @@
 	import FastForward from '$lib/icons/FastForward.svelte';
 	import VolumeUp from '$lib/icons/VolumeUp.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
-	import { pushStore } from '$lib/push.svelte';
 	import {
 		getDueCards,
 		getDueCardsFiltered,
@@ -201,7 +200,7 @@
 
 	init();
 
-	// Re-build sources when sync pulls new data (only if on picker)
+	// Re-build sources when the data changes (only if on picker)
 	$effect(() => {
 		data.packs(); // reactive dependency — re-runs when data changes
 		untrack(() => {
@@ -326,9 +325,6 @@
 		else haptics.medium();
 		peekCard = card;
 		await reviewCard(card.id, rating);
-		// Update the server's last-review timestamp so the push-notification
-		// cron knows we're active — fire-and-forget, never blocks the drill.
-		pushStore.heartbeat();
 		reviewed++;
 		index++;
 		input = '';

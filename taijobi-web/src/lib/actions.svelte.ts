@@ -4,7 +4,6 @@
 import { goto } from '$app/navigation';
 import { themeStore } from './theme.svelte';
 import { onboardingStore } from './onboarding.svelte';
-import { isSyncEnabled, syncFull, getSyncKey } from './sync';
 import { toastStore } from './toast.svelte';
 import { exportCsv } from './wasm';
 import { FAQ_ENTRIES } from './commandPalette.svelte';
@@ -186,94 +185,6 @@ export function getActions(): PaletteAction[] {
 			group: 'Theme',
 			keywords: ['system', 'auto', 'theme'],
 			handler: () => themeStore.set('system')
-		},
-
-		// Sync
-		{
-			id: 'sync-now',
-			label: 'Jetzt synchronisieren',
-			icon: 'sync',
-			group: 'Sync',
-			keywords: ['sync', 'synchronisieren'],
-			enabled: isSyncEnabled,
-			handler: async () => {
-				const key = getSyncKey();
-				if (!key) {
-					toastStore.show('Kein Sync-Schlüssel');
-					return;
-				}
-				try {
-					const r = await syncFull(key);
-					toastStore.show(`Sync OK (${r.pulled} ↓ / ${r.pushed} ↑)`);
-				} catch (e) {
-					toastStore.show('Sync fehlgeschlagen');
-					console.error(e);
-				}
-			}
-		},
-		{
-			id: 'sync-copy',
-			label: 'Sync-Schlüssel kopieren',
-			icon: 'content_copy',
-			group: 'Sync',
-			keywords: ['sync', 'key', 'kopieren'],
-			enabled: isSyncEnabled,
-			handler: async () => {
-				const key = getSyncKey() ?? '';
-				try {
-					await navigator.clipboard.writeText(key);
-					toastStore.show('Schlüssel kopiert');
-				} catch {
-					toastStore.show('Kopieren fehlgeschlagen');
-				}
-			}
-		},
-		{
-			id: 'sync-qr',
-			label: 'Sync-Schlüssel als QR-Code',
-			icon: 'qr_code_2',
-			group: 'Sync',
-			keywords: ['sync', 'key', 'qr', 'qrcode', 'backup', 'sichern'],
-			enabled: isSyncEnabled,
-			handler: () => goto('/settings?show=qr')
-		},
-		{
-			id: 'sync-download',
-			label: 'Sync-Schlüssel als Datei sichern',
-			icon: 'download',
-			group: 'Sync',
-			keywords: ['sync', 'key', 'backup', 'sichern', 'download', 'datei'],
-			enabled: isSyncEnabled,
-			handler: () => {
-				const key = getSyncKey();
-				if (!key) {
-					toastStore.show('Kein Sync-Schlüssel');
-					return;
-				}
-				const stamp = new Date().toISOString().slice(0, 10);
-				const body = `Taijobi Sync-Schlüssel
-Erstellt: ${new Date().toLocaleString('de-DE')}
-
-${key}
-
-Diesen Schlüssel sicher aufbewahren. Er ist deine Identität —
-auf jedem Gerät, das du verbinden willst, fügst du genau diesen
-Schlüssel ein. Ohne ihn lassen sich verschlüsselte Daten nicht
-wiederherstellen.
-`;
-				downloadText(`taijobi-sync-key-${stamp}.txt`, body, 'text/plain');
-				localStorage.setItem('taijobi_key_backed_up', '1');
-				toastStore.show('Schlüssel heruntergeladen');
-			}
-		},
-		{
-			id: 'sync-enable',
-			label: 'Sync aktivieren',
-			icon: 'sync',
-			group: 'Sync',
-			keywords: ['sync', 'aktivieren', 'enable', 'einrichten'],
-			enabled: () => !isSyncEnabled(),
-			handler: () => goto('/settings?show=sync-info')
 		},
 
 		// Onboarding

@@ -2,29 +2,18 @@
  * Centralized configuration — all URLs, keys, and constants in one place.
  */
 
-// --- Sync API ---
-export const SYNC_API_URL = (() => {
-	if (typeof window === 'undefined') return 'https://sync.taijobi.com';
-	const host = window.location.hostname;
-	if (
-		host === 'localhost' ||
-		host === '127.0.0.1' ||
-		host.startsWith('192.168.') ||
-		host.startsWith('10.') ||
-		/^172\.(1[6-9]|2\d|3[01])\./.test(host)
-	) {
-		return `http://${host}:8788`;
-	}
-	return 'https://sync.taijobi.com';
-})();
-
 // --- GitHub ---
 export const RELEASES_URL = 'https://github.com/milimyname/taijobi/releases';
 export const GITHUB_RELEASES_API = 'https://api.github.com/repos/milimyname/taijobi/releases';
 
 // --- LocalStorage keys ---
-export const LS_SYNC_KEY = 'taijobi_sync_key';
-export const LS_SYNC_LAST_TS = 'taijobi_sync_last_ts';
+// Left over from sync (sync.taijobi.com, retired 2026-12-09): deleted on boot,
+// because the sync key could decrypt the server's copy.
+export const LS_RETIRED_SYNC = [
+	'taijobi_sync_key',
+	'taijobi_sync_last_ts',
+	'taijobi_key_backed_up'
+];
 export const LS_LAST_VERSION = 'taijobi-last-version';
 // Version the user was running when they dismissed the update banner. Suppresses
 // the banner on subsequent loads until APP_VERSION changes (i.e. the update
@@ -46,10 +35,6 @@ export const LS_LAST_ROUTE = 'taijobi_last_route';
 // lost the file in flight. Without this, an aborted update silently leaves
 // the user dictionary-less and the banner stays hidden.
 export const LS_INSTALLED_DICTS = 'taijobi_installed_dicts';
-// Set to '1' the first time the user explicitly backs up their sync key
-// (download or password-manager save). Drives the "back up your key!" nag
-// banner so it stops appearing once they've actually done it.
-export const LS_KEY_BACKED_UP = 'taijobi_key_backed_up';
 
 // --- SessionStorage keys ---
 export const SS_DRILL_SESSION = 'taijobi_drill_session';
