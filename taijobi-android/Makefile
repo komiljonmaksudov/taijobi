@@ -17,4 +17,4 @@ test:
 
 # Asks no questions: run it only on the emulator, or after the user said yes.
 install: build
-	$(ADB) install -r app/build/outputs/apk/full/debug/app-full-debug.apk
+	$(ADB) install -r app/build/outputs/apk/debug/app-debug.apk
