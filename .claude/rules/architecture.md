@@ -1,43 +1,28 @@
 # Architecture
 
 ```
-libhanzi (Zig)
-├── sqlite3.c (amalgamation, compiled in — no external dep)
-├── data/
-│   ├── cedict_compiled.bin    CC-CEDICT (124k entries, binary format)
-│   └── hanzi_decomp.bin      Make Me a Hanzi radical data (9k chars)
-├── src/
-│   ├── root.zig        C ABI exports — the public API
-│   ├── db.zig          SQLite wrapper + schema + migrations
-│   ├── fsrs.zig        FSRS scheduler (pure Zig, default FSRS-5 parameters)
-│   ├── pinyin.zig      Tone parsing, diacritic ↔ number, fuzzy matching
-│   ├── curriculum.zig  Pack install/remove, lesson queries, progress
-│   ├── lexicon.zig     Word collector, language detection, auto-enrichment
-│   ├── cedict.zig      Binary search over CC-CEDICT, lookup by hanzi/pinyin
-│   ├── decompose.zig   Radical/component tree (Make Me a Hanzi)
-│   ├── csv.zig         CSV/TSV import/export (Anki, Quizlet, etc.)
-│   ├── lang.zig        Language detection (Unicode ranges + heuristics)
-│   └── types.zig       Card, Lesson, Pack, ReviewLog structs
-│
-├── → libhanzi.wasm     (wasm32-freestanding) ← web
-└── → libhanzi.a        (aarch64-apple-ios)   ← iOS / macOS
+libtaijobi/ (Zig + sqlite3.c amalgamation)
+  src/root.zig        C ABI exports (wasm + native); libtaijobi.h mirrors them
+  src/native.zig      native-only: mmap a dictionary by path (hanzi_open_dict)
+  src/db.zig          SQLite schema + queries          src/fsrs.zig      FSRS-5
+  src/lexicon.zig     add/remove words, enrichment     src/lang.zig      language detection
+  src/cedict.zig, wiktdict.zig, decompose.zig, strokes.zig dictionary readers (binary search)
+  src/segment.zig     Chinese sentence split           src/compound.zig  German compounds
+  src/wordlist.zig    word list (JSONL) merge, shared by Android and the Mac MCP
+  → libtaijobi.wasm (web) · libtaijobi.a (iOS XCFramework) · libtaijobi.so (Android)
 
-hanzi-web/ (Svelte 5 + TailwindCSS v4)
-├── loads libhanzi.wasm
-├── OPFS for SQLite persistence (offline, no server)
-├── PWA — installable, works fully offline
-└── thin shell: UI only, zero business logic
-
-hanzi-ios/ (SwiftUI, future)
-├── links libhanzi.a via C ABI
-├── SQLite file at ~/Documents/hanzi.db
-└── thin shell: UI only, zero business logic
+taijobi-web/      Svelte 5 PWA; WASM on the main thread; SQLite + .bin files in OPFS
+taijobi-ios/      SwiftUI + LibTaijobi.swift over the C ABI; SQLite in the App Group
+taijobi-android/  Compose; JNI shim (taijobi_jni.c) → libtaijobi.so; see android.md
+taijobi-mcp/      Mac MCP over stdio; links libtaijobi statically
+data/, scripts/   dictionary compilers (Bun) → *.bin; deployed to taijobi.com/data
 ```
 
-## Data Flow
-
-1. All business logic lives in libhanzi (Zig)
-2. Web/iOS shells call C ABI functions, receive JSON responses
-3. SQLite is the single source of truth, compiled into the library
-4. OPFS provides browser persistence (offline, no server)
-5. Sync is optional — LWW merge over WebSocket via CF Durable Objects
+- All logic is in libtaijobi; shells call exports that return JSON.
+- Exports share one global JSON buffer: call them from one thread.
+- Dictionaries are separate `.bin` files with a magic (`CEDI`, `DCMP`, `STRK`,
+  `WKE3`, `WKD3`, `WKT3`), downloaded on demand, never embedded in prod builds
+  (only `builtin.is_test` embeds them).
+- No server logic: the VPS serves static files.
+- `hanzi_add_lesson_to_pack` appends a lesson with `INSERT OR IGNORE`, so FSRS
+  state survives; `hanzi_install_pack` hard-deletes the pack first and wipes it.

@@ -123,22 +123,7 @@ source. Ollama, Gemma/LiteRT-LM, the `full`/`fdroid` flavors and the WorkManager
 queue left with the chat (2026-12-09; one build again, no cleartext HTTP, no
 notification permission). Links: `chatgpt.com/?q=` and `claude.ai/new?q=`.
 An offline model may come back as one more menu line; see `todo.md`. The new look comes from the design round in
-`~/Desktop/Taijobi Design Files/App round 2026-12-07/`. What follows is the old plan.
-
-
-Two build flavors: `full` links LiteRT-LM (Apache-2.0, but prebuilt `.so` from
-Google Maven) for the phone model; `fdroid` builds without it and Ask uses the
-Mac only. The user picks the `.litertlm` file in Settings; it is copied to app
-storage. The prompt (`Prompt` in `Ask.kt`, tested in `AskTest`) carries the
-dictionary entry and the sentence and tells the model not to give pronunciation,
-meanings, splits or examples of its own.
-
-- Mac: phone → Ollama on the LAN (`http://<mac>:11434`, `OLLAMA_HOST=0.0.0.0`).
-  Mac address entered once in Settings. Ollama has no auth (anyone on the
-  Wi-Fi can use it) — accepted for v1.
-- Phone: Gemma 4 E2B, only after "Short answer from this phone".
-- "Ask when the Mac is back": queued; WorkManager (≥ 15 min) + notification.
-- Settings design's "API key · [PROVIDER]" row becomes "This phone · Gemma 4 E2B".
+`~/Desktop/Taijobi Design Files/App round 2026-12-07/`.
 
 ## MCP on the Mac (done 2026-12-09)
 

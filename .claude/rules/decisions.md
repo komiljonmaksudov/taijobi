@@ -6,11 +6,11 @@
 |---|---|
 | Cloud database (Supabase/PB) | SQLite compiled into Zig, OPFS on web |
 | Backend API routes for every op | C ABI — all logic local, zero network |
-| Docker + Fly.io deployment | Static files on Cloudflare Pages (free) |
-| Auth system (accounts, sessions) | No auth. Sync key = identity (wimg pattern) |
+| Docker + Fly.io deployment | Static files behind Caddy on a shared VPS |
+| Auth system (accounts, sessions) | No auth, no accounts, no server state |
 | 765 commits, mostly infrastructure | Zig core IS the product. Copy proven infra from wimg. |
 | Japanese-only, English UI | Multi-language via content packs + personal lexicon |
-| No offline | Offline-first. Sync is optional. |
+| No offline | Offline-first, local-only |
 | Stalled rewrite (10 commits) | Same architecture as wimg — proven, not experimental |
 
 ## Phase 3 Decisions
@@ -69,7 +69,7 @@
   to split — keeps CI simple, no cross-repo coordination, contributors see full
   context. CODEOWNERS + branch protection handle access control.
 - **No separate CDN.** Packs deploy from `static/packs/` alongside the app to
-  Cloudflare. The app already fetches `catalog.json` from the same origin.
+  the VPS. The app already fetches `catalog.json` from the same origin.
 - **CI auto-generates catalog.** Validate pack JSONs against schema, auto-generate
   `catalog.json` from pack directories, copy into `static/packs/`, deploy with the
   app. Contributors PR a pack, CI handles the rest.
@@ -126,7 +126,7 @@
 - **FAQ entries live in `commandPalette.svelte.ts`, not actions.svelte.ts.** Even though
   they're consumed by the action registry, the canonical list lives in the palette
   module so the palette stays self-contained and the actions file imports them. The
-  list must be kept in sync with `(app)/about/+page.svelte` — selecting a FAQ entry
+  list must be kept in sync with `(public)/about/+page.svelte` — selecting a FAQ entry
   navigates to `/about#faq-id` which auto-opens the matching `<details>` via the
   existing `afterNavigate` hook on the about page.
 
@@ -170,105 +170,6 @@
   DevTools cleanup removes both old and new directory names for existing users.
 - **Pre-release checks in release.sh.** oxfmt + oxlint + svelte-check run before version
   bump. Abort on formatting or type errors.
-
-## Open Questions
-
-- **Naming:** libhanzi for now. If multi-language takes off -> rename. `taijobi.com` available.
-- **Curriculum licensing:** Long neu vocabulary entered manually. HSK is PRC government
-  data (MIT-licensed forks exist). Community packs need clear attribution.
-- **CEDICT size in WASM:** 124k entries x ~100 bytes = ~12MB. May need lazy loading or
-  compressed binary format rather than embedding in WASM memory. Test in Phase 1.
-- **FSRS optimizer:** Start with default parameters (good for most users). Add optimizer
-  later if review data shows it would help. The scheduler alone is the priority.
-- **Sync namespace:** Separate `hanzi-sync` worker or add namespace to `wimg-sync`?
-  Separate is cleaner, same code, independent deployment.
-- **Word capture while reading:** Start with batch input in app. Kindle import in Phase 5.4.
-
-## Phase 6.2 Decisions
-
-- **Cloudflare Workers, not a VPS.** The 128 MB Worker memory cap looks scary
-  until you write down the actual MCP budget: WASM code (~1 MB) + SQLite
-  instance (~5 MB) + FBA scratch (~1 MB) + compact persist allocator (16 MB)
-  = ~23 MB total. Fits 5× over. Worker gives us free-tier hosting, CF edge
-  latency, no new ops, and the MCP server lives inside the existing
-  `taijobi-sync` Worker so there's zero new infra. Revisit if multi-user
-  load hits the 30 s CPU cap or we need long-lived connections beyond
-  SyncRoom's WebSockets.
-- **Compact WASM via `-Dmcp=true`, not a runtime flag.** Same Zig source,
-  different `PERSIST_SIZE` picked at comptime via
-  `@import("build_options").mcp`. A runtime flag would still reserve 128 MB
-  of `[N]u8 = undefined` in the binary and the Worker would OOM on
-  instantiate regardless. The flag saves 112 MB of reserved memory for a
-  one-line change.
-- **Hand-rolled JSON-RPC, not `@modelcontextprotocol/sdk`.** The MCP spec's
-  HTTP Streamable transport boils down to ~40 lines of `initialize` /
-  `tools/list` / `tools/call` / `ping` / `notifications/initialized` dispatch
-  over POST. The SDK adds ~100 KB of dependencies for the same shape. Wimg
-  proved the hand-rolled path works with Claude Desktop; we follow suit.
-- **Durable Object per sync key, not stateless.** Lazily instantiating
-  libtaijobi-mcp.wasm on every request would work but waste ~150 ms of cold
-  start per tool call. A DO keyed by the sync key keeps the WASM warm +
-  caches the decrypted DB between calls. `pullFromSync` runs once at init
-  and then every 60 s on reads to stay current with the web client's
-  changes; write tools fire-and-forget `state.waitUntil(pushToSync())` so
-  the client doesn't wait for the R2 round-trip. `DELETE /mcp` evicts the
-  session explicitly.
-- **Auth via `Authorization: Bearer <sync-key>`.** The sync key is already
-  the root of identity in the existing sync design — no accounts, no
-  OAuth. For personal use this is fine; the key grants the same access
-  MCP gets. We map `Bearer <key>` to a DO id via `idFromName(key)`.
-- **Tool surface: 8, not 24.** Wimg has 24 because its domain (banking,
-  categories, debts, goals, undo/redo, accounts) legitimately needs it.
-  Taijobi's tool-worthy surface is narrower: pick cards to drill, add
-  words, record reviews, import Kindle highlights. Five read + three write
-  covers every conversation I can imagine having with Claude about
-  taijobi. Add more only when a concrete user flow needs them.
-- **Deferred: `lookup_word` (CEDICT), `install_pack`, `query_cards(sql)`.**
-  `lookup_word` would add ~9 MB to the compact WASM (CEDICT binary) — not
-  worth it when Claude already knows Chinese dictionary definitions.
-  `install_pack` needs a pack catalog + download coordination from the
-  Worker; tractable but out of scope for v1. `query_cards(sql)` is a
-  DevTools-grade escape hatch; gated behind a feature flag when it
-  actually ships. These are all single-commit adds once there's demand.
-- **No CEDICT in the Worker build.** Cleanest way to respect the 128 MB
-  cap without hedging. Leaves room for iOS parity later (where dictionaries
-  ship in the app bundle, not in the Worker).
-
-## Phase 6.6 Decisions
-
-- **Server-side cron, not client-side TaskScheduler/Notification.schedule.**
-  Browser APIs for scheduling future notifications are either non-existent
-  (iOS) or behind flags (Chrome). CF Worker cron triggers are free, trivial,
-  and fire regardless of device state.
-- **Heartbeat pushed from client, not decrypted from SyncRoom.**
-  Decrypting the snapshot to read `last_review_at` would boot a full WASM
-  runtime per sub per cron tick. Client pushing a timestamp after each
-  review is ~100 bytes, zero WASM, zero crypto.
-- **20–28h window relative to last review, not a fixed local time.**
-  Timezone-free for v1. Fires ~once daily relative to the user's natural
-  cadence. Duolingo does time-of-day personalization later; we start simple.
-- **VAPID signing via `crypto.subtle`, no `web-push` npm dep.**
-  ~30 LoC. The `web-push` library depends on Node-only crypto modules that
-  don't work in Workers; `crypto.subtle.sign('ECDSA')` does.
-- **RFC 8291 aes128gcm payload encryption hand-rolled.**
-  ~60 LoC using `crypto.subtle.deriveBits` (ECDH) + HKDF + AES-GCM. No
-  deps, runs in Workers. The alternative (`web-push` or `push-encryption`)
-  both import Node `crypto`.
-- **Single PushSubs DO, not one-per-sync-key.**
-  Cron needs to iterate every subscription. One DO with a SQLite table is
-  scannable in one query; per-key DOs would need a separate index.
-- **Banner default-on, push opt-in.**
-  Push requires a permission prompt — can't be default. The banner is pure
-  UI, zero infra, shows immediately. Both are independently useful and
-  complement each other.
-- **Email deferred to Phase 7+.**
-  Email adds: provider integration (Resend/Postmark), Doppel-Opt-In (German
-  law), unsubscribe links, bounce handling, GDPR consent flow. Push + banner
-  covers the "reminder when not in app" case without any of that.
-- **410 Gone subscription cleanup.**
-  When a push endpoint returns 410, the subscription is permanently expired
-  (browser unsubscribed, device changed, etc.). The cron deletes it
-  immediately so future ticks don't waste cycles on dead endpoints.
 
 ## Sync retirement (2026-12-09)
 

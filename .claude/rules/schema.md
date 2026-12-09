@@ -101,13 +101,8 @@ All tables carry `updated_at` from v1 for LWW sync merge.
 
 ## Sync
 
-Tables synced via wimg-sync (`db.getChangesJson` / `db.applyChanges`):
-
-- `cards`, `fsrs_state`, `review_log`, `packs`, `lessons`
-
-NOT synced (app-local):
-
-- `meta`, `grammar_points`
+None since 2026-12-09. The `updated_at` columns and soft-delete flags stay
+(they were for LWW sync); nothing reads them across devices now.
 
 ## `tag` is derived, not stored
 

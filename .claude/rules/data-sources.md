@@ -1,42 +1,19 @@
-# Data Sources & Content Packs
+# Data sources and licences
 
-## Embedded (ship with the app)
+Dictionaries are downloaded at runtime (taijobi.com/data/*.bin), never bundled,
+so their licences don't bind the apps' code. Each one is credited in the app.
 
-| Source | Entries | Size | License | Use |
-|--------|---------|------|---------|-----|
-| CC-CEDICT | 124k | ~5MB | CC BY-SA 4.0 | Chinese auto-enrichment (lookup) |
-| HanDeDict | 84k | ~4MB | CC BY-SA | German-Chinese translations |
-| Make Me a Hanzi | 9k chars | ~15MB | LGPL | Radical decomposition + stroke order |
+| File | Source | Licence |
+|---|---|---|
+| cedict.bin | CC-CEDICT (~124k entries) | CC BY-SA 4.0 |
+| decomp.bin, strokes.bin | Make Me a Hanzi | LGPL / Arphic |
+| endict.bin, dedict.bin, trdict.bin | kaikki.org Wiktextract (English Wiktionary's English, German, Turkish extracts; English glosses) | CC BY-SA |
 
-## Downloadable Packs (CDN)
+Packs in `packs/` (served from `static/packs/`):
 
-| Pack | Source | Entries | License |
-|------|--------|---------|---------|
-| Long neu L1-L7 | Manual (your course) | ~500 | Your data |
-| HSK 1-6 (3.0) | drkameleon/complete-hsk-vocabulary | 11k | MIT |
-| HSK + examples | clem109/hsk-vocabulary | varies | Open |
-| Tatoeba sentences | tatoeba.org | 48k pairs | CC |
-| Wiktionary DE | kaikki.org/wiktextract | huge | CC BY-SA |
-| Wiktionary EN | kaikki.org/wiktextract | huge | CC BY-SA |
-| FreeDict DE<->EN | freedict.org | varies | GPL |
+| Pack | Source | Licence |
+|---|---|---|
+| Lóng neu | entered by hand from the owner's course | own data |
+| HSK 1-6 (3.0) | drkameleon/complete-hsk-vocabulary | MIT |
 
-## What to Copy from wimg (Day 1)
-
-| From wimg | To libhanzi | Changes needed |
-|-----------|-------------|----------------|
-| `build.zig` | `build.zig` | Rename exports, adjust source files |
-| `vendor/sqlite3.c` | `vendor/sqlite3.c` | None |
-| `src/root.zig` (skeleton) | `src/root.zig` | New function signatures |
-| `wasm_vfs.c` | `wasm_vfs.c` | None |
-| `libc_shim.c` | `libc_shim.c` | None |
-| `wimg-web/src/lib/wasm.ts` | `hanzi-web/src/lib/wasm.ts` | Rename functions |
-| `wimg-web/src/service-worker.ts` | Same | Adjust cache names |
-| `wimg-web/vite.config.ts` | Same | Adjust paths |
-| `lefthook.yml` | Same | None |
-| `.oxfmtrc.json` + `.oxlintrc.json` | Same | None |
-| `scripts/release.sh` | Same | Adjust package.json paths |
-| `scripts/build-wasm.sh` | Same | Adjust build.zig path |
-| `.github/workflows/release.yml` | Same | Adjust job steps |
-| OPFS persistence pattern | Same | None |
-| PWA manifest pattern | Same | New icons/name |
-| Feature flags pattern | Same | New flag keys |
+Third-party code and data with their licences: `THIRD_PARTY.md`; the repo itself is MIT (`LICENSE`).

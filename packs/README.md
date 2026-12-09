@@ -56,7 +56,7 @@ all just work.
    updates the gitignored build artifacts so you can preview in
    `cd taijobi-web && bun run dev`. The script has no runtime dependencies —
    just Bun.
-4. Commit (the lefthook hook will re-regenerate `packs/schema.json` if needed)
+4. Commit
    and open a PR. The `Validate packs` CI workflow re-runs the generator in
    `--check` mode; a green tick means your pack is shape-valid.
 
