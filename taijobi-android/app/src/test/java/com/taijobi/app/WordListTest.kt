@@ -71,4 +71,14 @@ class WordListTest {
         assertEquals("…九十画蛇添足甲乙…", m)
         assertEquals(s, marked(s, 10 to 4).text)
     }
+
+    @Test fun copyComesOnlyFromTheNotesOwnDictionary() {
+        val de = Block("Wiktionary Deutsch", "/ˈtsaɪ̯t.ɡaɪ̯st/", "noun · der", listOf(Meaning("spirit of the age")))
+        val en = Block("Wiktionary English", null, "noun", listOf(Meaning("the spirit of an era")))
+        val german = Entry("Zeitgeist", "en", listOf(de), emptyList())
+        assertEquals("" to "", WordList.copyOf(german, "en"))
+        assertEquals("/ˈtsaɪ̯t.ɡaɪ̯st/" to "spirit of the age", WordList.copyOf(german, "de"))
+        assertEquals("" to "the spirit of an era", WordList.copyOf(Entry("zeitgeist", "en", listOf(de, en), emptyList()), "en"))
+        assertEquals("" to "", WordList.copyOf(null, "de"))
+    }
 }

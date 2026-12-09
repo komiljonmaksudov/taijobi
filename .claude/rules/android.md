@@ -112,6 +112,9 @@ found:
   are merged on read (newer `changed` wins per field, places and tags are
   unioned), written back, and the copy deleted.
 - Remove = delete the note. Word id for matching is `lang:` + NFC lowercase.
+- `reading`/`meaning` come only from the note's own language's dictionary
+  (`WordList.copyOf`). A note with both empty is filled on reload once its
+  dictionary is there (a finished download reloads the list); `changed` stays.
 - Migration: `words/*.jsonl` are turned into notes once per start (reading
   and meaning from the dictionaries), checked (every note has all its
   places), then moved to `Taijobi/archive/` (a name already there gets " 2").

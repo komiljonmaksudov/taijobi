@@ -112,6 +112,8 @@ object Downloads {
                         progress = progress + (item.kind to done.toFloat() / (if (total > 0) total else item.bytes))
                     }
                     Dictionaries.reload(app)
+                    // Notes saved before this dictionary was there get its reading and meaning.
+                    WordList.reload()
                 } catch (e: IOException) {
                     error = "${item.kind.title}: ${e.message ?: "no connection"}. Try again to continue where it stopped."
                     progress = progress - queue.map { it.kind }.toSet()

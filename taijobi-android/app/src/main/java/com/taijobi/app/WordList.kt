@@ -51,13 +51,38 @@ object WordList {
     @Synchronized
     fun reload() {
         migrate()
+        if (fill(read())) read()
+    }
+
+    private fun read(): JSONObject? {
         val files = noteFiles()
-        val out = Native.notesRead(frame(files.map { it.relativeTo(root).path to it.readBytes() })) ?: return
+        val out = Native.notesRead(frame(files.map { it.relativeTo(root).path to it.readBytes() })) ?: return null
         val o = JSONObject(out)
         for (w in o.optJSONArray("writes").objects()) write(File(root, w.getString("path")), w.getString("text"))
         for (p in o.optJSONArray("deletes").strings()) File(root, p).delete()
         skipped = o.optJSONArray("skipped").strings()
         words = parse(o)
+        return o
+    }
+
+    /**
+     * Notes with no reading and no meaning yet (saved or moved before their
+     * dictionary was installed) get the dictionary's copy. `changed` stays:
+     * it isn't the person's change. True when a note was written.
+     */
+    private fun fill(o: JSONObject?): Boolean {
+        var wrote = false
+        for (n in o?.optJSONArray("notes").objects()) {
+            if (n.optString("reading").isNotEmpty() || n.optString("meaning").isNotEmpty()) continue
+            val lang = n.optString("lang").substringBefore('-')
+            val (reading, meaning) = copyOf(runCatching { Lookup.entry(n.optString("title"), lang) }.getOrNull(), lang)
+            if (reading.isEmpty() && meaning.isEmpty()) continue
+            val file = File(root, n.optString("path"))
+            if (!file.exists()) continue
+            val edit = JSONObject().put("now", now()).put("reading", reading).put("meaning", meaning)
+            Native.noteEdit(JSONObject().put("text", file.readText()).put("edit", edit).toString())?.let { write(file, it); wrote = true }
+        }
+        return wrote
     }
 
     /** Watch words/ and its language folders: Eigenheim writes other devices' notes there. */
@@ -85,8 +110,8 @@ object WordList {
             .put("lang", tag)
             .put("now", now())
             .put("device", device)
-            .put("reading", entry?.reading.orEmpty())
-            .put("meaning", entry?.short.orEmpty())
+            .put("reading", copyOf(entry, lang).first)
+            .put("meaning", copyOf(entry, lang).second)
             .put("tags", JSONArray(tagsOf(entry)))
             .put("number", (words.maxOfOrNull { it.number } ?: 0) + 1)
         if (!sentence.isNullOrBlank()) note.put("found", JSONArray().put(foundJson(sentence, at, source)))
@@ -174,7 +199,8 @@ object WordList {
             val note = p.getJSONObject("note")
             val lang = note.getString("lang").substringBefore('-')
             val entry = runCatching { Lookup.entry(note.getString("title"), lang) }.getOrNull()
-            note.put("reading", entry?.reading.orEmpty()).put("meaning", entry?.short.orEmpty())
+            val (reading, meaning) = copyOf(entry, lang)
+            note.put("reading", reading).put("meaning", meaning)
             note.put("tags", JSONArray(tagsOf(entry)))
             val file = File(root, p.getString("path"))
             Native.noteSave(saveRequest(file, note))?.let { write(file, it) }
@@ -206,6 +232,19 @@ object WordList {
     fun now(): String = OffsetDateTime.now().format(ISO)
 
     private val ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
+
+    private val OWN = mapOf("zh" to "CC-CEDICT", "de" to "Wiktionary Deutsch", "en" to "Wiktionary English", "tr" to "Wiktionary Türkçe")
+
+    /**
+     * Reading and meaning for a note's copy, only from the note's own
+     * language's dictionary: Lookup puts other languages' blocks first when its
+     * own has nothing, and a German "Zeitgeist" must not land in an English note.
+     */
+    fun copyOf(e: Entry?, lang: String): Pair<String, String> {
+        val own = e?.blocks?.filter { it.dictionary == OWN[lang] }.orEmpty()
+        val first = own.firstOrNull() ?: return "" to ""
+        return (own.firstNotNullOfOrNull { it.reading } ?: "") to (first.meanings.firstOrNull()?.text ?: "")
+    }
 
     private fun tagsOf(e: Entry?): List<String> =
         if (e?.lang == "zh" && e.blocks.any { b -> b.meanings.any { "(idiom)" in it.text } }) listOf("idiom") else emptyList()

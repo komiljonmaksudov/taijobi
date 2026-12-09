@@ -691,6 +691,10 @@ pub const Edit = struct {
     put_away: ?bool = null,
     /// Remove the place with this `added`.
     remove_found: ?[]const u8 = null,
+    /// The dictionary copy, filled in once a dictionary has the word. Not a
+    /// change by the person, so `changed` stays.
+    reading: ?[]const u8 = null,
+    meaning: ?[]const u8 = null,
 };
 
 /// [text] after [e]; null when [text] isn't a note.
@@ -702,7 +706,9 @@ pub fn edit(a: Allocator, text: []const u8, e: Edit) Allocator.Error!?[]const u8
         for (n.found) |f| if (!std.mem.eql(u8, f.added, id)) try kept.append(a, f);
         n.found = kept.items;
     }
-    n.changed = e.now;
+    if (e.reading) |v| n.reading = v;
+    if (e.meaning) |v| n.meaning = v;
+    if (e.put_away != null or e.remove_found != null) n.changed = e.now;
     return try render(a, n);
 }
 
@@ -1312,4 +1318,28 @@ test "the JSONL list becomes one save per word, nothing lost" {
     const text = try save(a, null, zh);
     try expectContains(text, "> 再加就是**画蛇添足**。\n> — [[chengyu-reader.pdf#page=4]] · 2025-12-07\n");
     try expectContains(try migrationJson(a, mig), "\"words\":2,\"places\":2");
+}
+
+test "edit fills the dictionary copy without changing `changed`" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text =
+        \\---
+        \\title: Herz
+        \\lang: de
+        \\changed: 2026-12-01T10:00:00Z
+        \\---
+        \\
+        \\# Herz
+        \\
+        \\Mine.
+        \\
+    ;
+    const out = (try edit(a, text, .{ .now = "2026-12-09T12:00:00Z", .reading = "/hɛrts/", .meaning = "heart" })).?;
+    try std.testing.expect(std.mem.indexOf(u8, out, "reading: /hɛrts/\nmeaning: heart\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "changed: 2026-12-01T10:00:00Z\n") != null);
+    try std.testing.expect(std.mem.endsWith(u8, out, "# Herz\n\nMine.\n"));
+    const away = (try edit(a, out, .{ .now = "2026-12-09T12:00:00Z", .put_away = true })).?;
+    try std.testing.expect(std.mem.indexOf(u8, away, "changed: 2026-12-09T12:00:00Z\n") != null);
 }
