@@ -31,7 +31,8 @@ object Lookup {
         val tr = trHits.flatMap { wikt(it, "Wiktionary Türkçe") }
         val l = lang ?: when { de.isNotEmpty() -> "de"; tr.isNotEmpty() && en.isEmpty() -> "tr"; else -> "en" }
         val blocks = when (l) { "de" -> de + en + tr; "tr" -> tr + en + de; else -> en + de + tr } + starDict(w)
-        val parts = if (l == "de" || de.isNotEmpty()) Native.splitCompound(w) else emptyList()
+        // A word no dictionary has may still be a German compound of words it has.
+        val parts = if (l == "de" || de.isNotEmpty() || blocks.isEmpty()) Native.splitCompound(w) else emptyList()
         val spelled = when (l) {
             "de" -> deHits.firstOrNull()?.germanSpelling ?: w
             "tr" -> trHits.firstOrNull()?.turkishSpelling ?: w
