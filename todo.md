@@ -18,12 +18,32 @@ Needs ~4.5 GB of model downloads to the phone; delete them afterwards.
   question 10 vs question 1.
 - Goal: under 5 s per answer, no invented facts.
 
-## Our own small model (after the test)
+## Our own small model (after the test; also a bachelor thesis, user 2026-12-11)
 
-Fine-tune the winner from the test (LoRA, Unsloth, GGUF export) on 1–3k
-taijobi-shaped examples: (entry, sentence, question) → short grounded answer,
-written by a big model and checked by hand. Teaches length and format, not facts.
-Compare against the plain model on the same 4 questions + 20 new ones.
+Build on an open model, never from scratch (a from-scratch model only as the
+thesis's comparison). Budget up to €1,000 for rented GPUs.
+
+1. **Small trial first:** 500 examples, LoRA on one model (on the Mac or a few
+   euros of GPU time), to see within a week whether the method works.
+2. **Data (most of the work):** input = word + dictionary entry + sentence, from
+   the dictionaries and the saved words in five languages (zh, de, en, tr, uz).
+   A big model writes 2,000–5,000 short grounded explanations; check part of
+   them by hand, especially Chinese and Uzbek. Teaches length and format
+   ("only what the entry says", "the entry doesn't say"), not facts.
+3. **Training:** LoRA (Unsloth) on the 2–3 best models from the phone test;
+   export GGUF or LiteRT.
+4. **Measure:** before vs after on the same 4 questions + 20 new ones; invented
+   facts counted, quality judged by hand and by a big model; speed, memory and
+   battery on the Poco and a cheap phone; what it costs the other languages.
+5. **Ship:** optional download in Settings and one more Ask line, "Explain
+   offline". Never replaces ChatGPT/Claude; the dictionary entry stays next to
+   every answer.
+6. **Later, same method:** text to speech for Turkish and Uzbek (Qwen3-TTS
+   0.6B, Apache 2.0; Kokoro-82M as fallback), the phone's own voice lacks them.
+
+Check before spending: the big model's terms allow training on its output; the
+base model's licence (Qwen Apache 2.0, Gemma its own terms); the dictionaries'
+CC BY-SA carries over to the dataset; whether the university has GPUs.
 Examples of people doing this: AnthonyFC/langlm-gguf (EuroLLM-1.7B, de/es),
 shawnwen-er/english-reader-grammar-1.5b-gguf (Qwen2.5-1.5B LoRA).
 
