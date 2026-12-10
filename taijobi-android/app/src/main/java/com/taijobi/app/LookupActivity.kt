@@ -59,6 +59,9 @@ import com.taijobi.app.ui.TaijobiTheme
 import com.taijobi.app.ui.stub.Met
 import com.taijobi.app.ui.stub.StubFonts
 import com.taijobi.app.ui.stub.StubSide
+import com.taijobi.app.ui.stub.BarText
+import com.taijobi.app.ui.stub.Paper
+import com.taijobi.app.ui.stub.PaperBar
 import com.taijobi.app.ui.stub.foundIn
 import com.taijobi.app.ui.stub.isNewPlace
 import com.taijobi.app.ui.stub.sheetNote
@@ -67,12 +70,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The sheet's paper and its bar (board "lookup sheet").
-private val SheetLight = Color(0xFFF4EFE6)
-private val SheetDark = Color(0xFF1C1B19)
-private val BarLight = Color(0xFFFFFCF6)
-private val BarDark = Color(0xFF2B2926)
-private val ChipLight = Color(0xFFE6DECF)
-private val ChipDark = Color(0xFF35322D)
 
 /**
  * The half-height sheet from another app's text selection menu (PROCESS_TEXT)
@@ -122,7 +119,7 @@ class LookupActivity : ComponentActivity() {
 
         ModalBottomSheet(
             onDismissRequest = { finish() },
-            containerColor = if (dark) SheetDark else SheetLight,
+            containerColor = Paper.ground(dark),
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
@@ -138,7 +135,7 @@ class LookupActivity : ComponentActivity() {
                             val isPicked = picked == t.text && at?.first == start
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isPicked) (if (dark) ChipDark else ChipLight) else Color.Transparent,
+                                color = if (isPicked) Paper.chip(dark) else Color.Transparent,
                                 modifier = if (isWord) Modifier.clickable { picked = t.text; at = start to len } else Modifier,
                             ) {
                                 Text(t.text, fontFamily = StubFonts.serif, fontSize = 20.sp,
@@ -188,7 +185,7 @@ class LookupActivity : ComponentActivity() {
                 Grey("Try a part:", MaterialTheme.typography.bodyLarge, Modifier.padding(top = 10.dp, bottom = 8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     e.parts.forEach { p ->
-                        Surface(shape = RoundedCornerShape(20.dp), color = if (isSystemInDarkTheme()) ChipDark else ChipLight, modifier = Modifier.clickable { pick(p.base.ifBlank { p.text }) }) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Paper.chip(isSystemInDarkTheme()), modifier = Modifier.clickable { pick(p.base.ifBlank { p.text }) }) {
                             Text(p.text, fontFamily = StubFonts.serif, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                         }
                     }
@@ -202,30 +199,14 @@ class LookupActivity : ComponentActivity() {
     @Composable
     private fun SheetBar(e: Entry, ctx: Context?, dark: Boolean, action: @Composable () -> Unit) {
         val c = LocalContext.current
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = if (dark) BarDark else BarLight,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth().height(60.dp),
-        ) {
-            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { Speech.say(c, e.word, e.lang) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Speak") }
-                AskMenu(e, ctx) { open -> IconButton(onClick = open) { Icon(Icons.Outlined.ContentCopy, "Ask a chat model") } }
-                Spacer(Modifier.weight(1f))
-                action()
-            }
+        PaperBar(dark) {
+            IconButton(onClick = { Speech.say(c, e.word, e.lang) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Speak") }
+            AskMenu(e, ctx) { open -> IconButton(onClick = open) { Icon(Icons.Outlined.ContentCopy, "Ask a chat model") } }
+            Spacer(Modifier.weight(1f))
+            action()
         }
     }
 
-    @Composable
-    private fun BarText(text: String, icon: ImageVector, mono: Boolean = false, onClick: () -> Unit) {
-        TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-            Icon(icon, null, Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text, fontFamily = if (mono) StubFonts.mono else StubFonts.inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        }
-    }
 
     private fun openApp(e: Entry, c: Context?) {
         startActivity(

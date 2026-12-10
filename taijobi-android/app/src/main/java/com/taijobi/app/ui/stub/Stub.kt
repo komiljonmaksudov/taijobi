@@ -262,7 +262,7 @@ fun pencil(d: DrawScope, x0: Float, x1: Float, y: Float, color: Color, seed: Int
 
 /** The sentence with the word highlighted and pencil-underlined. */
 @Composable
-private fun MarkedSentence(sentence: String, at: Pair<Int, Int>?, c: StubColors, seed: Int) {
+internal fun MarkedSentence(sentence: String, at: Pair<Int, Int>?, c: StubColors, seed: Int, size: TextUnit = 19.sp) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val range = remember(sentence, at) {
         at?.let {
@@ -276,7 +276,7 @@ private fun MarkedSentence(sentence: String, at: Pair<Int, Int>?, c: StubColors,
     }
     BasicText(
         sentence,
-        style = TextStyle(fontFamily = StubFonts.serif, fontSize = 19.sp, lineHeight = 1.6.em, color = c.text),
+        style = TextStyle(fontFamily = StubFonts.serif, fontSize = size, lineHeight = 1.6.em, color = c.text),
         onTextLayout = { layout = it },
         modifier = Modifier.drawBehind {
             val l = layout ?: return@drawBehind

@@ -26,8 +26,9 @@ fun stubOf(entry: Entry, word: Word?, total: Int, met: Met? = null, zone: ZoneId
         number = word?.number?.takeIf { it > 0 },
         total = total,
         source = source?.name,
-        place = source?.page?.let { "p. $it" } ?: source?.takeIf { it.kind == "web" }?.name,
-        placeLabel = if (source?.kind == "web") "SITE" else "PAGE",
+        // A web page's site is already the source; the second field says which app it was read in.
+        place = if (source?.kind == "web") source.app else source?.page?.let { "p. $it" },
+        placeLabel = if (source?.kind == "web") "VIA" else "PAGE",
         date = word?.added?.takeIf { it > 0 }?.let { day(it, zone) },
         sentence = first?.sentence ?: met?.sentence,
         at = if (first != null) first.at else met?.at,

@@ -1,9 +1,14 @@
 package com.taijobi.app.ui
 
-import android.content.Intent
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,70 +16,108 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.taijobi.app.Ask
 import com.taijobi.app.Boot
 import com.taijobi.app.Dictionaries
 import com.taijobi.app.Entry
 import com.taijobi.app.Lookup
 import com.taijobi.app.Native
+import com.taijobi.app.Prompt
 import com.taijobi.app.Speech
+import com.taijobi.app.Word
 import com.taijobi.app.WordList
+import com.taijobi.app.ui.stub.BarText
+import com.taijobi.app.ui.stub.Inks
+import com.taijobi.app.ui.stub.MarkedSentence
+import com.taijobi.app.ui.stub.Met
+import com.taijobi.app.ui.stub.Ornaments
+import com.taijobi.app.ui.stub.Paper
+import com.taijobi.app.ui.stub.PaperBar
+import com.taijobi.app.ui.stub.StubFonts
+import com.taijobi.app.ui.stub.StubFront
+import com.taijobi.app.ui.stub.foundIn
+import com.taijobi.app.ui.stub.groupsOf
+import com.taijobi.app.ui.stub.isNewPlace
+import com.taijobi.app.ui.stub.languageLine
+import com.taijobi.app.ui.stub.placeOf
+import com.taijobi.app.ui.stub.routeOf
+import com.taijobi.app.ui.stub.shortDay
+import com.taijobi.app.ui.stub.stubOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private const val SENTENCE_MAX = 60
 
 /** Facts for the character tiles: pinyin from CEDICT, stroke count from Make Me a Hanzi. */
 data class Tile(val ch: String, val pinyin: String, val strokes: Int?)
 
+/**
+ * The entry is the stub (board "the entry"): the front for the glance, the
+ * back for reading. Flip in the bar or by tapping the stub. [startFront]
+ * opens on the front (from the word list); a lookup opens on the back.
+ */
 @Composable
 fun EntryScreen(
     word: String,
     lang: String?,
     context: Context?,
+    startFront: Boolean,
     onBack: () -> Unit,
     onCharacter: (String) -> Unit,
+    onWord: (String, String?) -> Unit,
 ) {
-    val ctx = LocalContext.current
+    val dark = isSystemInDarkTheme()
     var entry by remember(word, lang) { mutableStateOf<Entry?>(null) }
     var tiles by remember(word) { mutableStateOf<List<Tile>>(emptyList()) }
     LaunchedEffect(word, lang, Dictionaries.version, Boot.ready) {
@@ -85,199 +128,279 @@ fun EntryScreen(
         entry = e
     }
     val e = entry
-    val saved = e != null && WordList.find(e.lang, e.word) != null
+    val saved = e?.let { WordList.find(it.lang, it.word) }
+    var front by rememberSaveable(word) { mutableStateOf(startFront) }
+    val turn by animateFloatAsState(if (front) 0f else 1f, tween(420), label = "flip")
+    // The sentence the back shows; a tap on a place shows that one.
+    var shown by remember(word, context) { mutableStateOf(context) }
+    val met = context?.let { Met(it.sentence, it.at, it.source) }
 
-    fun share() {
-        val text = buildString {
-            append(word)
-            e?.reading?.let { append(" · $it") }
-            e?.short?.takeIf { it.isNotEmpty() }?.let { append("\n$it") }
-            context?.let { append("\n\n${it.sentence}") }
-        }
-        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-    }
-
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(barPadding())) {
-            Grey(e?.let { langLabel(it) } ?: "", MaterialTheme.typography.titleMedium, Modifier.padding(top = 16.dp, bottom = 8.dp))
-            if (context != null) SentenceCard(context)
-
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
-                val cjk = Lookup.isCjk(word)
-                Text(
-                    word,
-                    fontFamily = if (cjk) Serif else null,
-                    fontSize = if (cjk) 56.sp else 40.sp,
-                    fontWeight = if (cjk) FontWeight.Normal else FontWeight.Medium,
-                    lineHeight = if (cjk) 64.sp else 46.sp,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(12.dp))
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable { Speech.say(ctx, word, e?.lang ?: "en") }) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Say it") }
-                }
-            }
-            e?.reading?.let { Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Normal) }
-
-            when {
-                e == null -> {}
-                e.blocks.isEmpty() -> Grey("Not in any dictionary on this phone.", MaterialTheme.typography.bodyLarge, Modifier.padding(top = 16.dp))
-                else -> Blocks(e)
-            }
-
-            if (e != null && e.parts.size > 1) Parts(e)
-            if (e != null) Suggestions(e, context)
-
-            if (tiles.isNotEmpty()) {
-                Label("Characters · tap for stroke order", Modifier.padding(top = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    tiles.take(6).forEach { t -> CharTile(t, Modifier.weight(1f)) { onCharacter(t.ch) } }
+    Box(Modifier.fillMaxSize().background(Paper.ground(dark))) {
+        if (e != null) {
+            val onFront = turn < 0.5f
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    rotationY = if (onFront) turn * 180f else turn * 180f - 180f
+                    cameraDistance = 16f * density
+                },
+            ) {
+                if (onFront) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(barPadding())) {
+                        Spacer(Modifier.height(16.dp))
+                        val data = stubOf(e, saved, WordList.words.size, if (saved == null) met else null)
+                        StubFront(data, dark, Modifier.fillMaxWidth().clickable { front = false })
+                    }
+                } else {
+                    Back(e, saved, shown ?: saved?.let { latest(it) }, tiles, dark,
+                        onPlace = { shown = it }, onWord = onWord, onCharacter = onCharacter)
                 }
             }
         }
 
-        FloatingBar {
-            BarIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
-            BarFill()
-            BarIcon(Icons.Outlined.Share, "Share", onClick = ::share)
-            if (e != null && e.blocks.isNotEmpty()) {
-                BarIcon(
-                    if (saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                    if (saved) "Saved · remove" else if (context != null) "Save with sentence" else "Save",
-                    selected = saved,
-                ) {
-                    if (saved) WordList.remove(WordList.wordId(e.lang, e.word))
-                    else WordList.save(e.word, e.lang, context?.sentence, context?.at, context?.source)
+        Box(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            PaperBar(dark) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+                if (e != null) {
+                    val c = LocalContext.current
+                    IconButton(onClick = { Speech.say(c, e.word, e.lang) }) { Icon(Icons.AutoMirrored.Outlined.VolumeUp, "Speak") }
+                    IconButton(onClick = { front = !front }) { Icon(Icons.Outlined.SwapHoriz, if (front) "Show the back" else "Show the front") }
+                    AskMenu(e, shown) { open -> IconButton(onClick = open) { Icon(Icons.Outlined.ContentCopy, "Ask a chat model") } }
+                    Spacer(Modifier.weight(1f))
+                    if (e.blocks.isNotEmpty()) SaveAction(e, saved, context, met)
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
             }
-            if (e != null) AskMenu(e, context) { open -> BarAction("Ask", Icons.AutoMirrored.Outlined.Chat, open) }
         }
     }
 }
 
-private fun langLabel(e: Entry): String {
-    val l = when (e.lang) { "zh" -> "中文"; "de" -> "Deutsch"; "tr" -> "Türkçe"; else -> "English" }
-    val pos = e.blocks.firstOrNull()?.pos?.takeIf { it.isNotBlank() }
-        ?: if (e.lang == "zh" && e.blocks.any { b -> b.meanings.any { "(idiom)" in it.text } }) "idiom" else null
-    return listOfNotNull(l, pos).joinToString(" · ")
+/** Save, Add place (a sentence the saved word doesn't have yet), or the number with a way to remove the word. */
+@Composable
+private fun SaveAction(e: Entry, saved: Word?, context: Context?, met: Met?) {
+    val save = { WordList.save(e.word, e.lang, context?.sentence, context?.at, context?.source) }
+    when {
+        saved == null -> BarText("Save", Icons.Outlined.BookmarkBorder) { save() }
+        isNewPlace(saved, met) -> BarText("Add place", Icons.Outlined.BookmarkAdd) { save() }
+        else -> {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                BarText("№ %04d".format(saved.number), Icons.Filled.Bookmark, mono = true) { open = true }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Remove from word list") },
+                        onClick = { open = false; WordList.remove(saved.id) },
+                    )
+                }
+            }
+        }
+    }
 }
 
-private fun tiles(e: Entry): List<Tile> =
-    e.word.codePoints().toArray().map { String(Character.toChars(it)) }.filter { Lookup.isCjk(it) }.map(::tile)
+/** "hours, o'clock (indicating …)" → "hours": a chip has room for one sense. */
+private fun firstSense(gloss: String) = gloss.split(", ", "; ", " (").first().trim()
 
-private fun tile(ch: String): Tile {
-    val pinyin = Native.cedict(ch).firstOrNull()?.pinyin.orEmpty()
+private fun latest(w: Word): Context? = w.sightings.maxByOrNull { it.t }?.let { Context(it.sentence, it.at, it.source) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Back(
+    e: Entry,
+    saved: Word?,
+    shown: Context?,
+    tiles: List<Tile>,
+    dark: Boolean,
+    onPlace: (Context) -> Unit,
+    onWord: (String, String?) -> Unit,
+    onCharacter: (String) -> Unit,
+) {
+    val ink = Inks.colors(Inks.pair(e.lang, null), dark).copy(text = MaterialTheme.colorScheme.onSurface)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(barPadding())) {
+        Spacer(Modifier.height(20.dp))
+        FlowRow(verticalArrangement = Arrangement.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(e.word, fontFamily = StubFonts.serif, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 36.sp,
+                modifier = Modifier.align(Alignment.Bottom))
+            e.reading?.let {
+                Text(it, fontFamily = StubFonts.serif, fontStyle = FontStyle.Italic, fontSize = 18.sp, color = muted,
+                    modifier = Modifier.align(Alignment.Bottom).padding(bottom = 4.dp))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Canvas(Modifier.size(8.dp)) { Ornaments.mark(this, e.lang, ink.ink) }
+            Spacer(Modifier.width(8.dp))
+            Text(languageLine(e), fontSize = 14.sp, color = muted)
+        }
+
+        Section("Where I read it")
+        if (shown != null) {
+            MarkedSentence(shown.sentence, shown.at, ink, e.word.hashCode(), 20.sp)
+            placeOf(shown.source)?.let { Text(it, fontFamily = StubFonts.mono, fontSize = 14.sp, color = muted, modifier = Modifier.padding(top = 4.dp)) }
+        } else {
+            Text(
+                "No sentence yet. Next time you look it up while reading, the sentence is kept here.",
+                fontSize = 16.sp, lineHeight = 23.sp, color = muted,
+            )
+        }
+
+        if (tiles.isNotEmpty()) {
+            Section("Characters")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.take(6).forEach { t -> CharTile(t, dark) { onCharacter(t.ch) } }
+            }
+        }
+
+        if (e.parts.size > 1) {
+            Section("Parts")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                e.parts.forEach { p ->
+                    Surface(shape = RoundedCornerShape(10.dp), color = Paper.chip(dark),
+                        modifier = Modifier.clickable { onWord(p.base.ifBlank { p.text }, "de") }) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(p.text, fontFamily = StubFonts.serif, fontSize = 18.sp)
+                            if (p.gloss.isNotBlank()) Text(firstSense(p.gloss), fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (e.blocks.isEmpty()) {
+            Section("Meaning")
+            Text("Not in any dictionary on this phone.", fontSize = 16.sp, color = muted)
+        }
+        val groups = groupsOf(e)
+        groups.forEachIndexed { i, g ->
+            Section(g.title ?: g.dictionary)
+            g.meanings.forEachIndexed { n, m ->
+                Row(Modifier.padding(vertical = 4.dp)) {
+                    Text("${n + 1}", fontSize = 14.sp, color = muted, modifier = Modifier.width(26.dp).padding(top = 2.dp))
+                    Column {
+                        Text(m.text, fontSize = 16.sp, lineHeight = 23.sp)
+                        if (m.example.isNotBlank()) Text(m.example, fontSize = 14.sp, lineHeight = 20.sp, color = muted, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+            }
+            // Credit the dictionary once, under its last group.
+            if (groups.getOrNull(i + 1)?.dictionary != g.dictionary && g.title != null) {
+                Text(g.dictionary, fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+
+        if (saved != null && saved.sightings.isNotEmpty()) {
+            Section(foundIn(saved.sightings.size))
+            PlaceRoute(saved, shown, onPlace)
+        }
+
+        Section("Ask a chat model")
+        AskRows(e, shown)
+    }
+}
+
+/** A section heading: small capitals, spaced, muted. */
+@Composable
+private fun Section(text: String) {
+    Text(
+        text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
+    )
+}
+
+/** The places as a route: a ring per place on a dotted line; the last three, "show all" for the rest. */
+@Composable
+private fun PlaceRoute(w: Word, shown: Context?, onPlace: (Context) -> Unit) {
+    var all by remember(w.id) { mutableStateOf(false) }
+    val route = routeOf(w.sightings, all)
+    val line = MaterialTheme.colorScheme.onSurfaceVariant
+    val rows = route.shown.size + if (route.more > 0) 1 else 0
+    route.shown.forEachIndexed { i, s ->
+        val here = shown?.sentence == s.sentence
+        Row(
+            Modifier.fillMaxWidth().height(36.dp).clickable { onPlace(Context(s.sentence, s.at, s.source)) }
+                .drawBehind { routeMark(line, first = i == 0, last = i == rows - 1, ring = true) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(26.dp))
+            Text(placeOf(s.source) ?: "no source noted", fontSize = 16.sp,
+                fontWeight = if (here) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (s.source == null) line else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(shortDay(s.t), fontFamily = StubFonts.mono, fontSize = 13.sp, color = line)
+        }
+    }
+    if (route.more > 0) {
+        Row(
+            Modifier.fillMaxWidth().height(32.dp).clickable { all = true }
+                .drawBehind { routeMark(line, first = false, last = true, ring = false) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(26.dp))
+            Text("and ${route.more} more · show all", fontSize = 15.sp, color = line)
+        }
+    }
+}
+
+/** One stop on the route: a ring, and the dotted line to the stops above and below. */
+private fun DrawScope.routeMark(color: Color, first: Boolean, last: Boolean, ring: Boolean) {
+    val x = 7.dp.toPx()
+    val y = size.height / 2
+    val r = 6.dp.toPx()
+    val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
+    val w = 1.2.dp.toPx()
+    if (!first) drawLine(color, Offset(x, 0f), Offset(x, if (ring) y - r else y), w, pathEffect = dots)
+    if (!last) drawLine(color, Offset(x, if (ring) y + r else y), Offset(x, size.height), w, pathEffect = dots)
+    if (ring) drawCircle(color, r, Offset(x, y), style = Stroke(1.6.dp.toPx()))
+}
+
+/** Copy the prompt, or open it in ChatGPT or Claude, as plain rows. */
+@Composable
+private fun AskRows(e: Entry, shown: Context?) {
+    val c = LocalContext.current
+    val prompt = { Prompt.text(e, shown?.sentence, shown?.source?.label, null) }
+    val divider = MaterialTheme.colorScheme.outlineVariant
+    AskRow(Icons.Outlined.ContentCopy, "Copy prompt") {
+        Ask.copy(c, prompt())
+        // Android 13+ shows its own "Copied" confirmation.
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(c, "Prompt copied", Toast.LENGTH_SHORT).show()
+    }
+    HorizontalDivider(color = divider)
+    AskRow(Icons.AutoMirrored.Outlined.OpenInNew, "Open in ChatGPT") { Ask.open(c, Ask.chatGptUrl(prompt())) }
+    HorizontalDivider(color = divider)
+    AskRow(Icons.AutoMirrored.Outlined.OpenInNew, "Open in Claude") { Ask.open(c, Ask.claudeUrl(prompt())) }
+}
+
+@Composable
+private fun AskRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Text(text, fontSize = 16.sp)
+    }
+}
+
+private fun tiles(e: Entry): List<Tile> {
+    val chars = e.word.codePoints().toArray().map { String(Character.toChars(it)) }
+    // Each character's syllable in this word (足 is zú in 画蛇添足, not its first entry's jù).
+    val syllables = e.reading?.split(" ")?.takeIf { it.size == chars.size }
+    return chars.mapIndexedNotNull { i, ch -> if (Lookup.isCjk(ch)) tile(ch, syllables?.get(i)) else null }
+}
+
+private fun tile(ch: String, syllable: String?): Tile {
+    val pinyin = syllable ?: Native.cedict(ch).firstOrNull()?.pinyin.orEmpty()
     return Tile(ch, pinyin, Native.strokes(ch)?.paths?.size)
 }
 
 @Composable
-private fun SentenceCard(c: Context) {
-    var full by remember(c) { mutableStateOf(false) }
-    val length = c.sentence.codePointCount(0, c.sentence.length)
-    val uri = c.source?.url
-    val ctx = LocalContext.current
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column(Modifier.padding(20.dp)) {
-            SourceLine(c.source)
-            Text(
-                marked(c.sentence, c.at, if (full) Int.MAX_VALUE else SENTENCE_MAX),
-                style = MaterialTheme.typography.titleLarge.copy(lineHeight = 34.sp),
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            if (length > SENTENCE_MAX || uri != null) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (length > SENTENCE_MAX) {
-                        TextButton(onClick = { full = !full }) {
-                            Text(if (full) "Shorter" else "Full sentence · $length characters", fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (uri != null) TextButton(onClick = {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri))) }
-                    }) { Text("Open page") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Blocks(e: Entry) {
-    var n = 0
-    var lastDict: String? = null
-    e.blocks.forEachIndexed { i, b ->
-        val nextDict = e.blocks.getOrNull(i + 1)?.dictionary
-        if (b.reading != null && i > 0 && b.reading != e.blocks[i - 1].reading) Text(b.reading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-        if (b.pos != null && (b.pos != e.blocks.getOrNull(i - 1)?.pos || lastDict != b.dictionary)) {
-            Grey(b.pos, MaterialTheme.typography.labelLarge, Modifier.padding(top = 12.dp))
-        }
-        if (lastDict != b.dictionary) n = 0
-        Column(Modifier.padding(top = 12.dp)) {
-            b.meanings.forEach { m ->
-                n++
-                Row(Modifier.padding(vertical = 3.dp)) {
-                    Text("$n.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(28.dp), textAlign = TextAlign.End)
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(m.text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp))
-                        if (m.example.isNotBlank()) Grey(m.example, MaterialTheme.typography.bodyMedium, Modifier.padding(top = 2.dp))
-                    }
-                }
-            }
-        }
-        if (nextDict != b.dictionary) Grey(b.dictionary, MaterialTheme.typography.labelMedium, Modifier.padding(top = 6.dp))
-        lastDict = b.dictionary
-    }
-}
-
-@Composable
-private fun Parts(e: Entry) {
-    Label("Parts", Modifier.padding(top = 12.dp))
-    e.parts.forEach { p ->
-        Row(Modifier.padding(vertical = 2.dp)) {
-            Text(if (p.link.isEmpty()) p.base else "${p.base} + ${p.link}", fontWeight = FontWeight.Medium, modifier = Modifier.width(140.dp))
-            Grey(p.gloss, MaterialTheme.typography.bodyMedium)
-        }
-    }
-    Grey("Wiktionary Deutsch · each part's first meaning", MaterialTheme.typography.labelMedium, Modifier.padding(top = 4.dp))
-}
-
-/** Ready questions, each opening the Ask menu (copy, ChatGPT, Claude) with that question. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Suggestions(e: Entry, context: Context?) {
-    val qs = suggestions(e, context != null)
-    Label("Ask a chat model", Modifier.padding(top = 20.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        qs.forEach { q ->
-            AskMenu(e, context, q) { open ->
-                OutlinedButton(onClick = open, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                    Text(q, fontWeight = FontWeight.Normal)
-                }
-            }
-        }
-    }
-}
-
-fun suggestions(e: Entry, hasSentence: Boolean): List<String> = when {
-    hasSentence && e.lang == "zh" -> listOf("What does ${e.word} do here?", "Formal or casual?")
-    hasSentence -> listOf("What does it mean here?", "Formal or casual?")
-    e.lang == "zh" -> listOf("How is ${e.word} used?", "Formal or casual?")
-    else -> listOf("How is it used?", "Formal or casual?")
-}
-
-@Composable
-private fun CharTile(t: Tile, modifier: Modifier, onClick: () -> Unit) {
+private fun CharTile(t: Tile, dark: Boolean, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        color = MaterialTheme.colorScheme.background,
-        modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        color = Paper.bar(dark),
+        modifier = Modifier.size(width = 60.dp, height = 70.dp).clickable(onClick = onClick),
     ) {
-        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(t.ch, fontFamily = Serif, fontSize = 30.sp)
-            Grey(listOfNotNull(t.pinyin.ifEmpty { null }, t.strokes?.toString()).joinToString(" · "), MaterialTheme.typography.bodySmall)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(t.ch, fontFamily = StubFonts.serif, fontSize = 28.sp)
+            Text(t.pinyin, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

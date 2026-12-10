@@ -47,6 +47,9 @@ class StubOfTest {
         assertEquals(StubState.MetAgain, d.state)
         assertEquals("Der Steppenwolf", d.source)
         assertEquals("p. 34", d.place)
+        val web = stubOf(herz, saved.copy(sightings = listOf(Sighting("w", 1L, "Mein Herz.", null, Source("web", "zeit.de", app = "Chrome")))), 1)
+        assertEquals("zeit.de" to "Chrome", web.source to web.place)
+        assertEquals("VIA", web.placeLabel)
         assertEquals("7 Dec 2025", d.date)
         assertEquals("Er hörte sein Herz.", d.sentence)
     }

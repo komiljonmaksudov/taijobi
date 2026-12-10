@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.taijobi.app.ui.CharacterScreen
 import com.taijobi.app.ui.Context
 import com.taijobi.app.ui.EntryScreen
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.taijobi.app.ui.stub.Paper
 import com.taijobi.app.ui.Grey
 import com.taijobi.app.ui.SearchScreen
 import com.taijobi.app.ui.SettingsSheet
@@ -39,7 +41,7 @@ import com.taijobi.app.ui.WordListScreen
 import org.json.JSONObject
 
 sealed interface Screen {
-    data class Entry(val word: String, val lang: String?, val ctx: Context?) : Screen
+    data class Entry(val word: String, val lang: String?, val ctx: Context?, val front: Boolean = false) : Screen
     data class Character(val ch: String) : Screen
 }
 
@@ -80,17 +82,20 @@ class MainActivity : ComponentActivity() {
         BackHandler(stack.isNotEmpty() || tab == 1) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = 0 }
 
         var focusSearch by remember { mutableStateOf(false) }
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-            when (val top = stack.lastOrNull()) {
-                is Screen.Entry -> EntryScreen(top.word, top.lang, top.ctx, onBack = { stack.removeAt(stack.lastIndex) },
-                    onCharacter = { push(Screen.Character(it)) })
+        val top = stack.lastOrNull()
+        // The entry sits on paper up to the top edge.
+        val ground = if (top is Screen.Entry) Paper.ground(isSystemInDarkTheme()) else MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxSize().background(ground).statusBarsPadding()) {
+            when (top) {
+                is Screen.Entry -> EntryScreen(top.word, top.lang, top.ctx, top.front, onBack = { stack.removeAt(stack.lastIndex) },
+                    onCharacter = { push(Screen.Character(it)) }, onWord = { w, l -> push(Screen.Entry(w, l, null)) })
                 is Screen.Character -> CharacterScreen(top.ch, onBack = { stack.removeAt(stack.lastIndex) }, onCharacter = { push(Screen.Character(it)) },
-                    onWord = { w -> push(Screen.Entry(w.word, w.lang, w.sightings.firstOrNull()?.let { Context(it.sentence, it.at, it.source) })) })
+                    onWord = { w -> push(Screen.Entry(w.word, w.lang, w.sightings.firstOrNull()?.let { Context(it.sentence, it.at, it.source) }, front = true)) })
                 null -> if (tab == 0) {
                     SearchScreen(focusSearch, onOpen = { w, l, c -> push(Screen.Entry(w, l, c)) },
                         onWordList = { tab = 1 }, onSettings = { settings = true })
                 } else {
-                    WordListScreen(onOpen = { w, s -> push(Screen.Entry(w.word, w.lang, s?.let { Context(it.sentence, it.at, it.source) })) },
+                    WordListScreen(onOpen = { w, s -> push(Screen.Entry(w.word, w.lang, s?.let { Context(it.sentence, it.at, it.source) }, front = true)) },
                         onSearch = { tab = 0; focusSearch = true }, onSettings = { settings = true })
                 }
             }

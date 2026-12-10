@@ -184,7 +184,7 @@ as a static lib and calls the same exports as the app (`hanzi_search`,
 ## Order
 
 1. Plan ✅ 2. libtaijobi for Android + smoke test (画蛇添足, a German compound)
-3. App shell (Search, Word list, Settings sheet) 4. Entry + character page
+3. App shell (Search, Word list, Settings sheet) 4. Entry + character page (entry and lookup sheet as stubs, 2026-12-11; front and back, flip in the bar)
 5. PROCESS_TEXT + share sheet 6. Ask (copy / open in ChatGPT or Claude) 7. MCP on the Mac ✅
 8. Remove taijobi-sync-zig ✅ (2026-12-09: words exported first, server data backed up, service, Caddy rule and repo code removed).
 
